@@ -38,7 +38,7 @@ if [[ "$phase" == all || "$phase" == prepare ]]; then
         echo 'Kconfig reported an error; refusing to continue with an incomplete configuration.' >&2
         exit 1
     fi
-    for opt in CONFIG_TARGET_rockchip_armv8_DEVICE_onething_oec CONFIG_TARGET_ROOTFS_SQUASHFS CONFIG_PACKAGE_quickstart CONFIG_PACKAGE_luci-app-quickstart CONFIG_PACKAGE_luci-app-store CONFIG_PACKAGE_dockerd CONFIG_PACKAGE_kmod-ata-ahci-dwc; do
+    for opt in CONFIG_TARGET_rockchip_armv8_DEVICE_onething_oec CONFIG_TARGET_ROOTFS_SQUASHFS CONFIG_PACKAGE_quickstart CONFIG_PACKAGE_luci-app-quickstart CONFIG_PACKAGE_luci-app-store CONFIG_PACKAGE_dockerd CONFIG_PACKAGE_kmod-ata-ahci-dwc CONFIG_PACKAGE_luci-app-oect-led; do
         grep -qx "$opt=y" .config || { echo "Required build option lost: $opt" >&2; exit 1; }
     done
     grep -qx 'CONFIG_TARGET_KERNEL_PARTSIZE=64' .config
@@ -91,7 +91,11 @@ unsquashfs -cat "$rootfs" lib/functions/istoreos-boot.sh > "$build_dir/embedded-
 grep -q 'OVERLAY_PART=7' "$build_dir/embedded-boot.sh"
 unsquashfs -cat "$rootfs" etc/openwrt_release > "$out/openwrt_release"
 unsquashfs -cat "$rootfs" lib/apk/db/installed > "$build_dir/installed"
-for pkg in quickstart luci-app-quickstart luci-app-store dockerd; do grep -qx "P:$pkg" "$build_dir/installed"; done
+for pkg in quickstart luci-app-quickstart luci-app-store dockerd luci-app-oect-led; do grep -qx "P:$pkg" "$build_dir/installed"; done
+for file in usr/sbin/oect-led etc/init.d/oect-led usr/share/luci/menu.d/luci-app-oect-led.json www/luci-static/resources/view/oect-led.js; do
+    unsquashfs -cat "$rootfs" "$file" > "$build_dir/embedded-led"
+    cmp "$project/package/luci-app-oect-led/files/$file" "$build_dir/embedded-led"
+done
 mcopy -i "$build_dir/verify/kernel.fat" ::rockchip.dtb "$build_dir/embedded.dtb"
 [[ $(fdtget -t s "$build_dir/embedded.dtb" / compatible) == 'onething,oec rockchip,rk3566' ]]
 mcopy -i "$build_dir/verify/kernel.fat" ::boot.scr "$build_dir/embedded-boot.scr"

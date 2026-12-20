@@ -22,3 +22,4 @@ printf '\ninclude oec.mk\n' >> target/linux/rockchip/image/armv8.mk
 install -m 755 "$project/scripts/oec-image.py" scripts/oec-image.py
 install -m 644 "$project/config/feeds.conf" feeds.conf
 install -m 644 "$project/config/oec.seed" .config
+cp -a "$project/package/luci-app-oect-led" package/

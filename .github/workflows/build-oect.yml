@@ -14,6 +14,7 @@ on:
       - 'patches/**'
       - 'scripts/**'
       - 'config/**'
+      - 'package/**'
       - '.github/workflows/build-oect.yml'
   schedule:
     - cron: '15 3 * * 1'
@@ -47,6 +48,8 @@ jobs:
         run: |
           bash -n scripts/prepare-source.sh scripts/build.sh
           sh -n device/platform.sh
+          sh -n package/luci-app-oect-led/files/usr/sbin/oect-led
+          sh -n package/luci-app-oect-led/files/etc/init.d/oect-led
           python3 -m unittest discover -s tests -v
           dtc -I dts -O dtb -o /tmp/oec.dtb device/rk3566-oec.dts
           test "$(fdtget -t s /tmp/oec.dtb / compatible)" = 'onething,oec rockchip,rk3566'

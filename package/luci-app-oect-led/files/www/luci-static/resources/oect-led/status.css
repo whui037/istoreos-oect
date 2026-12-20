@@ -1,0 +1,268 @@
+#cbi-oect-led {
+	container-type: inline-size;
+}
+#cbi-oect-led .oect-led-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1.35fr) minmax(270px, .85fr);
+	gap: clamp(18px, 3vw, 42px);
+	align-items: start;
+	padding: 20px;
+	box-sizing: border-box;
+}
+#cbi-oect-led .oect-led-settings {
+	--led-label-width: clamp(112px, 25%, 150px);
+	--led-field-gap: 10px;
+	min-width: 0;
+	width: 100%;
+	max-width: 580px;
+	justify-self: start;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	box-shadow: none;
+	background: transparent;
+}
+#cbi-oect-led .oect-led-settings .cbi-value {
+	display: grid;
+	grid-template-columns: var(--led-label-width) minmax(0, 1fr);
+	gap: 6px var(--led-field-gap);
+	align-items: center;
+	margin: 0;
+	padding: 4px 0;
+	border: 0;
+}
+#cbi-oect-led .oect-led-settings .cbi-value.hidden {
+	display: none;
+}
+#cbi-oect-led .oect-led-settings .oect-led-field-group {
+	padding: 6px 0;
+}
+#cbi-oect-led .oect-led-settings .oect-led-field-group:not(:has(.cbi-value:not(.hidden))) {
+	display: none;
+}
+#cbi-oect-led .oect-led-settings .oect-led-field-group:has(.cbi-value:not(.hidden)) ~ .oect-led-field-group:has(.cbi-value:not(.hidden)) {
+	border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+#cbi-oect-led .oect-led-settings .cbi-value-title,
+#cbi-oect-led .oect-led-settings .cbi-value-field {
+	width: auto;
+	min-width: 0;
+	margin: 0;
+	padding-inline: 0;
+}
+#cbi-oect-led .oect-led-settings .cbi-value-title {
+	text-align: right;
+}
+#cbi-oect-led .oect-led-settings .cbi-value-field input:not([type=checkbox]),
+#cbi-oect-led .oect-led-settings .cbi-value-field select,
+#cbi-oect-led .oect-led-settings .cbi-dropdown {
+	width: 100%;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+#cbi-oect-led .oect-led-settings .oect-led-rule-fields {
+	display: grid;
+	grid-template-columns: var(--led-label-width) minmax(0, .8fr) repeat(2, minmax(0, 1fr));
+	gap: 4px var(--led-field-gap);
+	align-items: center;
+	padding: 4px 0;
+}
+#cbi-oect-led .oect-led-settings .oect-led-rule-fields.two-controls > .cbi-value:first-child > .cbi-value-field {
+	grid-column: 2 / 4;
+}
+#cbi-oect-led .oect-led-settings .oect-led-rule-fields:not(:has(> .cbi-value:not(.hidden))) {
+	display: none;
+}
+#cbi-oect-led .oect-led-settings .oect-led-rule-fields > .cbi-value:not(.hidden) {
+	display: contents;
+}
+#cbi-oect-led .oect-led-settings .oect-led-rule-fields > .cbi-value.hidden {
+	display: none;
+}
+#cbi-oect-led .oect-led-settings .oect-led-rule-fields > .cbi-value:not(:first-child) > .cbi-value-title {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+#cbi-oect-led .oect-led-rule-fields > .cbi-value-description {
+	grid-column: 2 / -1;
+	margin: 0;
+	padding: 0;
+	line-height: 1.35;
+	font-size: .8em;
+}
+#cbi-oect-led .oect-led-rule-fields .cbi-value-field input,
+#cbi-oect-led .oect-led-rule-fields .cbi-value-field select,
+#cbi-oect-led .oect-led-rule-fields .cbi-value-field .cbi-dropdown {
+	min-width: 0;
+}
+.oect-led-card {
+	--led-border: color-mix(in srgb, currentColor 15%, transparent);
+	--led-tint: color-mix(in srgb, currentColor 4%, transparent);
+	position: relative;
+	min-width: 0;
+	padding: 14px 16px;
+	border: 1px solid var(--led-border);
+	border-radius: 10px;
+	background: var(--led-tint);
+	font-size: .8rem;
+	line-height: 1.35;
+}
+.oect-led-card-header,
+.oect-led-schedule,
+.oect-led-rule {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+}
+.oect-led-eyebrow,
+.oect-led-current-label,
+.oect-led-rule-detail,
+.oect-led-reason {
+	font-size: .75rem;
+	opacity: .72;
+}
+.oect-led-card .oect-led-mode {
+	margin: 2px 0 0;
+	padding: 0;
+	font-size: 1.05rem;
+	line-height: 1.3;
+	font-weight: 700;
+	color: inherit;
+	background: none;
+	border: 0;
+}
+.oect-led-live,
+.oect-led-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	white-space: nowrap;
+	font-size: .72rem;
+	padding: 2px 7px;
+	border-radius: 20px;
+	background: var(--led-tint);
+	border: 1px solid var(--led-border);
+}
+.oect-led-live-dot {
+	width: 7px;
+	height: 7px;
+	background: #22c55e;
+	border-radius: 50%;
+}
+.oect-led-hero {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 0;
+	margin: 5px 0 0;
+	border-bottom: 1px solid var(--led-border);
+}
+.oect-led-current {
+	display: block;
+	font-size: .9rem;
+	margin: 1px 0 0;
+}
+.oect-led-lamp {
+	display: inline-block;
+	flex: none;
+	border: 1px solid rgba(127,127,127,.35);
+	border-radius: 50%;
+	background: var(--lamp-color);
+}
+.oect-led-lamp.large {
+	width: 32px;
+	height: 32px;
+	box-shadow: 0 0 0 4px var(--led-tint);
+}
+.oect-led-lamp.small {
+	width: 9px;
+	height: 9px;
+}
+.oect-led-lamp.effect-breathe {
+	animation: oect-led-breathe 4s ease-in-out infinite;
+}
+@keyframes oect-led-breathe {
+	0%,100% { opacity: .25; }
+	50% { opacity: 1; }
+}
+.oect-led-schedule {
+	padding: 9px 0;
+	border-bottom: 1px solid var(--led-border);
+}
+.oect-led-pill.enabled {
+	border-color: color-mix(in srgb, #22c55e 45%, transparent);
+}
+.oect-led-card .oect-led-rules-title {
+	font-size: .8rem;
+	margin: 10px 0 2px;
+	line-height: 1.35;
+	padding: 0;
+	background: none;
+	border: 0;
+	color: inherit;
+}
+.oect-led-rules {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.oect-led-rule {
+	padding: 6px 0;
+	border-bottom: 1px solid var(--led-border);
+}
+.oect-led-rule:last-child {
+	border-bottom: 0;
+	padding-bottom: 0;
+}
+.oect-led-rule.active {
+	border-radius: 7px;
+	background: var(--led-tint);
+}
+.oect-led-rule-detail {
+	margin-top: 2px;
+}
+.oect-led-outcome {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+	flex: 0 0 auto;
+	font-size: .75rem;
+	text-align: right;
+	max-width: 48%;
+}
+.oect-led-outcome.muted { opacity: .65; }
+.oect-led-placeholder { margin: 7px 0 0; }
+@container (max-width: 760px) {
+	#cbi-oect-led .oect-led-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	#cbi-oect-led .oect-led-card { grid-row: 1; }
+}
+@container (max-width: 420px) {
+	#cbi-oect-led .oect-led-grid { padding: 10px; }
+	#cbi-oect-led .oect-led-settings .cbi-value {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	#cbi-oect-led .oect-led-settings .cbi-value-title { text-align: left; }
+	#cbi-oect-led .oect-led-settings .oect-led-rule-fields {
+		grid-template-columns: minmax(0, .8fr) repeat(2, minmax(0, 1fr));
+	}
+	#cbi-oect-led .oect-led-settings .oect-led-rule-fields.two-controls > .cbi-value:first-child > .cbi-value-field {
+		grid-column: 1 / 3;
+	}
+	#cbi-oect-led .oect-led-rule-fields > .cbi-value:first-child > .cbi-value-title,
+	#cbi-oect-led .oect-led-rule-fields > .cbi-value-description {
+		grid-column: 1 / -1;
+	}
+	.oect-led-card { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.oect-led-lamp { animation: none !important; }
+}

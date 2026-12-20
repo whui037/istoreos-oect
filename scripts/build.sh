@@ -97,7 +97,7 @@ grep -q 'OVERLAY_PART=7' "$build_dir/embedded-boot.sh"
 unsquashfs -cat "$rootfs" etc/openwrt_release > "$out/openwrt_release"
 unsquashfs -cat "$rootfs" lib/apk/db/installed > "$build_dir/installed"
 for pkg in quickstart luci-app-quickstart luci-app-store dockerd luci-app-oect-led; do grep -qx "P:$pkg" "$build_dir/installed"; done
-for file in usr/sbin/oect-led usr/sbin/oect-led-breathe usr/sbin/oect-led-disks etc/init.d/oect-led usr/share/luci/menu.d/luci-app-oect-led.json www/luci-static/resources/view/oect-led.js; do
+for file in usr/sbin/oect-led usr/sbin/oect-led-breathe usr/sbin/oect-led-disks etc/init.d/oect-led usr/share/luci/menu.d/luci-app-oect-led.json www/luci-static/resources/view/oect-led.js www/luci-static/resources/oect-led/status.js www/luci-static/resources/oect-led/status.css; do
     unsquashfs -cat "$rootfs" "$file" > "$build_dir/embedded-led"
     cmp "$project/package/luci-app-oect-led/files/$file" "$build_dir/embedded-led"
 done

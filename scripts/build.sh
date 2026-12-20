@@ -22,7 +22,19 @@ git -C "$src" checkout --detach FETCH_HEAD
 cd "$src"
 ./scripts/feeds update -a
 ./scripts/feeds install -a
-make defconfig
+# WeeChat is not selected in this firmware. Its upstream LuCI metadata
+# currently generates a recursive Kconfig dependency even when unselected.
+if [[ -L package/feeds/luci/luci-app-weechat ]]; then
+    unlink package/feeds/luci/luci-app-weechat
+fi
+# Start configuration from the original seed after feed scanning.
+cp "$project/config/oec.seed" .config
+mkdir -p logs
+make defconfig 2>&1 | tee logs/defconfig.log
+if grep -Eq 'recursive dependency detected|(^|:)error:' logs/defconfig.log; then
+    echo 'Kconfig reported an error; refusing to continue with an incomplete configuration.' >&2
+    exit 1
+fi
 for opt in CONFIG_TARGET_rockchip_armv8_DEVICE_onething_oec CONFIG_TARGET_ROOTFS_SQUASHFS CONFIG_PACKAGE_quickstart CONFIG_PACKAGE_luci-app-quickstart CONFIG_PACKAGE_luci-app-store CONFIG_PACKAGE_dockerd CONFIG_PACKAGE_kmod-ata-ahci-dwc; do
     grep -qx "$opt=y" .config || { echo "Required build option lost: $opt" >&2; exit 1; }
 done

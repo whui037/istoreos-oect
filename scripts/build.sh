@@ -41,6 +41,11 @@ if [[ "$phase" == all || "$phase" == prepare ]]; then
     for opt in CONFIG_TARGET_rockchip_armv8_DEVICE_onething_oec CONFIG_TARGET_ROOTFS_SQUASHFS CONFIG_PACKAGE_quickstart CONFIG_PACKAGE_luci-app-quickstart CONFIG_PACKAGE_luci-app-store CONFIG_PACKAGE_dockerd CONFIG_PACKAGE_kmod-ata-ahci-dwc CONFIG_PACKAGE_luci-app-oect-led; do
         grep -qx "$opt=y" .config || { echo "Required build option lost: $opt" >&2; exit 1; }
     done
+    # The OEC/OECT RK3566 device tree has no HDMI receiver.
+    if grep -Eq '^CONFIG_PACKAGE_kmod-rockchip-hdmirx=[ym]$' .config; then
+        echo 'HDMI RX must be disabled for OEC/OECT.' >&2
+        exit 1
+    fi
     grep -qx 'CONFIG_TARGET_KERNEL_PARTSIZE=64' .config
     grep -qx 'CONFIG_TARGET_ROOTFS_PARTSIZE=256' .config
     if [[ "$phase" == prepare ]]; then exit 0; fi

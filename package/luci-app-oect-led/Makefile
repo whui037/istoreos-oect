@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-oect-led
-PKG_VERSION:=1.2.0
+PKG_VERSION:=1.3.0
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-or-later
 PKGARCH:=all
@@ -13,7 +13,7 @@ define Package/luci-app-oect-led
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
   TITLE:=OECT RGB LED control
-  DEPENDS:=+luci-base +lua +luci-lib-nixio +libuci-lua
+  DEPENDS:=+luci-base +lua +luci-lib-nixio
 endef
 
 define Package/luci-app-oect-led/conffiles

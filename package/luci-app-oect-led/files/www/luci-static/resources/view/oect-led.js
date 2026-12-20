@@ -33,12 +33,8 @@ return view.extend({
 			f.depends('mode','auto');
 			f.rmempty = false;
 			f.retain = true;
+			if (t[0] === 'disk_threshold') f.description = '自动检查系统盘及当前已挂载的 SATA/USB 硬盘，任意磁盘容量超限时显示粉色。';
 		});
-		o = s.option(form.Flag,'disk_alert','硬盘掉线提醒', '自动监控系统盘及已挂载的 SATA/USB 硬盘。任意盘容量超限显示粉色，掉线显示红色闪烁。主动移除临时硬盘后，关闭本项并应用，再开启即可重置自动发现记录。已配置自动挂载的硬盘仍会检查。');
-		o.default = '1';
-		o.rmempty = false;
-		o.depends('mode','auto');
-		o.retain = true;
 		o = s.option(form.Flag,'network_check','网络异常闪烁');
 		o.depends('mode','auto');
 		o.retain = true;

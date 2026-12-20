@@ -1,18 +1,10 @@
 #!/usr/bin/lua
 -- SPDX-License-Identifier: GPL-2.0-or-later
 local fs = require "nixio.fs"
-local uci = require "uci".cursor()
-local state = "/var/run/oect-led-disks"
-local alerts = arg[1] == "1"
-local mounted, expected, devices = {}, {}, {}
-local maximum, missing = 0, false
+local devices = {}
 
 local function decode(path)
 	return (path:gsub("\\(%d%d%d)", function(octal) return string.char(tonumber(octal, 8)) end))
-end
-
-local function encode(path)
-	return (path:gsub("[ \\\t\n]", function(c) return string.format("\\%03o", c:byte()) end))
 end
 
 local function usage(path)
@@ -23,8 +15,7 @@ local function usage(path)
 	return total > 0 and math.floor(100 * used / total + 0.5) or 0
 end
 
-local root = usage("/")
-if root then maximum = root else missing = true end
+local maximum = usage("/") or 0
 
 -- Only actual block-backed writable data mounts are considered. The immutable
 -- ROM, boot partition, overlays, loop mounts and network filesystems are ignored.
@@ -38,41 +29,10 @@ for line in io.lines("/proc/self/mountinfo") do
 		local dev = "/sys/dev/block/" .. device
 		local status = fs.readfile(dev .. "/device/state") or fs.readfile(dev .. "/../device/state") or ""
 		if fs.stat(dev) and not status:match("offline") and not status:match("deleted") then
-			mounted[target] = true
 			local percent = usage(decode(target))
-			if percent then maximum = math.max(maximum, percent) else missing = true end
-		else missing = true end
+			if percent then maximum = math.max(maximum, percent) end
+		end
 	end
 end
 
-if alerts then
-	local saved = io.open(state, "r")
-	if saved then
-		for target in saved:lines() do expected[target] = true end
-		saved:close()
-	end
-	for target in pairs(mounted) do expected[target] = true end
-	-- Remember auto-mounted data disks across service reloads until reboot.
-	local file = assert(io.open(state .. ".new", "w"))
-	for target in pairs(expected) do file:write(target, "\n") end
-	file:close()
-	assert(os.rename(state .. ".new", state))
-	-- Enabled persistent mount entries also detect absence immediately after boot.
-	local uptime = tonumber((fs.readfile("/proc/uptime") or ""):match("^%d+")) or 0
-	if uptime >= 60 then
-		uci:foreach("fstab", "mount", function(section)
-			local target = section.target
-			if section.enabled == "1" and target and (section.uuid or section.device or section.label) and
-				target ~= "/" and target ~= "/rom" and target ~= "/overlay" and target ~= "/boot" then
-				expected[encode(target)] = true
-			end
-		end)
-	end
-	for target in pairs(expected) do
-		if not mounted[target] then missing = true end
-	end
-else
-	os.remove(state)
-end
-
-print(maximum, alerts and missing and "missing" or "ok")
+print(maximum)

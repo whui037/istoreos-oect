@@ -8,11 +8,13 @@ return view.extend({
 		var s = m.section(form.NamedSection, 'settings', 'led');
 		var o = s.option(form.ListValue, 'mode', '工作模式');
 		o.value('manual', '手动颜色');
+		o.value('breathe', '呼吸灯');
 		o.value('auto', '系统状态');
 		o.value('off', '关闭');
 		o = s.option(form.ListValue, 'color', '颜色（应用后预览）');
 		[['green','绿色'],['red','红色'],['blue','蓝色'],['yellow','黄色'],['pink','粉色'],['cyan','青色'],['white','白色']].forEach(function(c) { o.value(c[0],c[1]); });
 		o.depends('mode', 'manual');
+		o.depends('mode', 'breathe');
 		o.retain = true;
 		o = s.option(form.Flag, 'night', '夜间自动熄灯');
 		o.rmempty = false;

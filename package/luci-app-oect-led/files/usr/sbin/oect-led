@@ -82,10 +82,18 @@ config_get_bool network_check settings network_check 0
 config_get ping_host settings ping_host 223.5.5.5
 set -- $(cpu_sample)
 prev_total=$1 prev_idle=$2
-trap 'set_color green; exit 0' TERM INT
+breath_pid=
+trap '[ -z "$breath_pid" ] || { kill "$breath_pid" 2>/dev/null; wait "$breath_pid" 2>/dev/null; }; set_color green; exit 0' TERM INT
 while :; do
 	if night_active || [ "$mode" = off ]; then
 		set_color off
+	elif [ "$mode" = breathe ]; then
+		set_color off
+		/usr/sbin/oect-led-breathe "$color" &
+		breath_pid=$!
+		wait "$breath_pid" || { set_color off; sleep 2; }
+		breath_pid=
+		continue
 	elif [ "$mode" = auto ]; then
 		auto_color
 	else

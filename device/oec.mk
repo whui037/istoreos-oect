@@ -23,7 +23,7 @@ define Device/onething_oec
   BOOT_SCRIPT := oec
   UBOOT_DEVICE_NAME :=
   KERNEL := kernel-bin
-  DEVICE_PACKAGES := kmod-ata-ahci-dwc kmod-fs-vfat kmod-usb-storage kmod-iio-rockchip-saradc
+  DEVICE_PACKAGES += kmod-ata-ahci-dwc kmod-fs-vfat kmod-usb-storage
   SUPPORTED_DEVICES := onething,oec
   DEVICE_COMPAT_VERSION := 1.0
   IMAGE/sysupgrade.img.gz = boot-common-legacy | boot-script-legacy $$(BOOT_SCRIPT) | oec-gpt | gzip | oec-metadata

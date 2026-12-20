@@ -37,6 +37,20 @@ cpu_sample() {
 }
 
 auto_color() {
+	now_seconds=$(date +%s)
+	if [ "$now_seconds" -ge "$next_disk_check" ]; then
+		set -- $(timeout 5 /usr/sbin/oect-led-disks "$disk_alert")
+		disk=${1:-0}
+		disk_state=${2:-missing}
+		next_disk_check=$((now_seconds+15))
+	fi
+	if [ "$disk_alert" = 1 ] && [ "$disk_state" = missing ]; then
+		set_color red
+		sleep 1
+		set_color off
+		sleep 1
+		return
+	fi
 	if [ "$network_check" = 1 ] && ! ping -c 1 -W 1 "$ping_host" >/dev/null 2>&1; then
 		set_color white
 		sleep 1
@@ -45,7 +59,6 @@ auto_color() {
 		return
 	fi
 	temp=$(awk '{print int($1/1000)}' /sys/class/thermal/thermal_zone0/temp)
-	disk=$(df -P "$disk_path" 2>/dev/null | awk 'NR==2 {gsub(/%/,"",$5); print $5}')
 	mem=$(awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {if(t>0) print int(100*(t-a)/t)}' /proc/meminfo)
 	set -- $(cpu_sample)
 	total=$1 idle=$2
@@ -77,11 +90,14 @@ config_get cpu_threshold settings cpu_threshold 80
 config_get mem_threshold settings mem_threshold 80
 config_get disk_threshold settings disk_threshold 85
 config_get temperature settings temperature 75
-config_get disk_path settings disk_path /
+config_get_bool disk_alert settings disk_alert 1
 config_get_bool network_check settings network_check 0
 config_get ping_host settings ping_host 223.5.5.5
 set -- $(cpu_sample)
 prev_total=$1 prev_idle=$2
+next_disk_check=0
+disk=0
+disk_state=ok
 breath_pid=
 trap '[ -z "$breath_pid" ] || { kill "$breath_pid" 2>/dev/null; wait "$breath_pid" 2>/dev/null; }; set_color green; exit 0' TERM INT
 while :; do

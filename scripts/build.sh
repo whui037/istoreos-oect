@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Run on an x86_64 Linux host with the OpenWrt build dependencies installed.
+set -euo pipefail
+project=$(cd -- "$(dirname -- "$0")/.." && pwd)
+# shellcheck source=../config/upstream.env
+source "$project/config/upstream.env"
+ref=${OEC_UPSTREAM_REF:-$UPSTREAM_REF}
+build_dir=${OEC_BUILD_DIR:-$project/.build}
+jobs=${OEC_JOBS:-$(nproc)}
+if [[ -e "$build_dir" ]]; then
+    echo "Build directory already exists: $build_dir. Use a fresh directory." >&2
+    exit 1
+fi
+mkdir -p "$build_dir"
+build_dir=$(cd "$build_dir" && pwd)
+src="$build_dir/istoreos"
+git init -q "$src"
+git -C "$src" remote add origin "$UPSTREAM_URL"
+git -C "$src" fetch --depth=1 origin "$ref"
+git -C "$src" checkout --detach FETCH_HEAD
+"$project/scripts/prepare-source.sh" "$src"
+cd "$src"
+./scripts/feeds update -a
+./scripts/feeds install -a
+make defconfig
+for opt in CONFIG_TARGET_rockchip_armv8_DEVICE_onething_oec CONFIG_TARGET_ROOTFS_SQUASHFS CONFIG_PACKAGE_quickstart CONFIG_PACKAGE_luci-app-quickstart CONFIG_PACKAGE_luci-app-store CONFIG_PACKAGE_dockerd CONFIG_PACKAGE_kmod-ata-ahci-dwc; do
+    grep -qx "$opt=y" .config || { echo "Required build option lost: $opt" >&2; exit 1; }
+done
+grep -qx 'CONFIG_TARGET_KERNEL_PARTSIZE=64' .config
+grep -qx 'CONFIG_TARGET_ROOTFS_PARTSIZE=256' .config
+make download -j8
+make -j"$jobs" V=s || make -j1 V=s
+
+out="$build_dir/artifacts"
+mkdir -p "$out"
+shopt -s nullglob
+images=(bin/targets/rockchip/armv8/*onething_oec*squashfs-sysupgrade.img.gz)
+[[ ${#images[@]} == 1 ]] || { echo "Expected exactly one OECT image, got ${#images[@]}" >&2; exit 1; }
+image=${images[0]}
+# Use OpenWrt's own tool to validate metadata and our independent image parser.
+staging_dir/host/bin/fwtool -i "$out/metadata.json" "$image"
+python3 "$project/scripts/oec-image.py" verify "$image" --extract "$build_dir/verify"
+rootfs="$build_dir/verify/rootfs.squashfs"
+unsquashfs -cat "$rootfs" lib/upgrade/platform.sh > "$build_dir/embedded-platform.sh"
+cmp "$project/device/platform.sh" "$build_dir/embedded-platform.sh"
+unsquashfs -cat "$rootfs" lib/functions/istoreos-boot.sh > "$build_dir/embedded-boot.sh"
+grep -q 'OVERLAY_PART=7' "$build_dir/embedded-boot.sh"
+unsquashfs -cat "$rootfs" etc/openwrt_release > "$out/openwrt_release"
+unsquashfs -cat "$rootfs" lib/apk/db/installed > "$build_dir/installed"
+for pkg in quickstart luci-app-quickstart luci-app-store dockerd; do grep -qx "P:$pkg" "$build_dir/installed"; done
+mcopy -i "$build_dir/verify/kernel.fat" ::rockchip.dtb "$build_dir/embedded.dtb"
+[[ $(fdtget -t s "$build_dir/embedded.dtb" / compatible) == 'onething,oec rockchip,rk3566' ]]
+mcopy -i "$build_dir/verify/kernel.fat" ::boot.scr "$build_dir/embedded-boot.scr"
+strings "$build_dir/embedded-boot.scr" | grep -F 'root=PARTUUID=' >/dev/null
+cp "$image" "$out/"
+cp .config "$out/config.buildinfo"
+cp feeds.conf "$out/feeds.conf"
+for file in bin/targets/rockchip/armv8/*manifest bin/targets/rockchip/armv8/profiles.json bin/targets/rockchip/armv8/version.buildinfo; do
+    [[ -f "$file" ]] && cp "$file" "$out/"
+done
+{
+    printf 'iStoreOS source: '; git rev-parse HEAD
+    for feed in feeds/*; do
+        if [[ -d "$feed/.git" ]]; then printf '%s ' "${feed##*/}"; git -C "$feed" rev-parse HEAD; fi
+    done
+} > "$out/source-revisions.txt"
+# Retain matching kmods for this custom kernel ABI, when emitted by the build.
+mkdir -p "$out/kernel-packages"
+find bin/targets/rockchip/armv8/packages -type f -name 'kmod-*.apk' -exec cp {} "$out/kernel-packages/" \; 2>/dev/null || true
+(cd "$out" && sha256sum -- *.img.gz > SHA256SUMS)
+echo "Build and static image validation complete: $out"

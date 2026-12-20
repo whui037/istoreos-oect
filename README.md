@@ -1,0 +1,67 @@
+# iStoreOS for OECT
+
+基于 [`istoreos/istoreos` 官方 25.12 分支](https://github.com/istoreos/istoreos/tree/istoreos-25.12) 构建网心云 OEC / OEC-Turbo（RK3566，设备标识 `onething,oec`）的专用固件。目标是保持原有 eMMC 分区和配置，并将后台升级修复直接编译进只读系统分区。
+
+**当前状态：开发候选版本。** 原作者 25.12.5 → 25.12.6 的保留配置升级已在实机成功验证；本项目重新编译的新固件尚未完成首次实机启动验证。构建产物仅用于现有 OEC/OECT iStoreOS 系统的保留配置升级，不是 MaskROM、Loader 或量产全刷镜像，不能用于空白设备、救砖或其他机型。为防止使用未修复的老升级脚本，第一轮迁移前确认当前设备已经安装已验证的 OEC 升级补丁，并先执行 `sysupgrade -T`。
+
+## GitHub Actions
+
+工作流位于 `.github/workflows/build-oect.yml`。
+
+- 推送到 `main` 并更改设备适配、配置或构建脚本时自动编译。
+- `Actions → Build OECT iStoreOS → Run workflow` 可手动启动，留空 `upstream_ref` 使用初始固定版本。也可传入官方分支或提交 SHA。
+- 周一 UTC 03:15 自动同步测试官方 `istoreos-25.12` 分支。若核心平台脚本或适配补丁上下文变更，构建会停止，等待重新审核。
+- 绿色构建完成后，在该次 Actions 运行页面下载 `oect-istoreos-<run_number>` artifact，内含固件、SHA-256、设备元数据、构建配置及源码版本记录。若生成了内核模块 APK，也一同归档。
+- 工作流不会触碰或连接任何真实路由器，也不会发布 GitHub Release。首次构建可能需要数小时，私人仓库运行会占用账户 Actions 用量。
+
+初次构建固定官方提交 `d981564d7e2fd77612a948f983dc4815c374f888`（2026-12-03，25.12.6）。Feed 使用官方 Rockchip 配置并记录每次实际提交，因上游 feed 可更新，重复构建同一官方源码提交不保证产生完全相同的字节。
+
+## 项目结构
+
+| 路径 | 职责 |
+| --- | --- |
+| `device/rk3566-oec.dts` | OEC 设备树，依据原作者公开固件内 DTB 反编译得到 |
+| `device/oec.mk` | Rockchip/armv8 新设备定义、内核与 FAT 镜像构建、sysupgrade 元数据 |
+| `device/oec.bootscript` | 原厂兼容 U-Boot 的启动脚本（沿用官方 RK3568 legacy 启动逻辑，与已验证的 OEC 25.12.6 一致） |
+| `device/platform.sh` | 在实机上验证过的保留配置升级脚本 |
+| `patches/01-oec-overlay.patch` | 将 OEC overlay 修改为 p7，避免默认 p3 被当成配置分区，并跳过 p1 的文件系统挂载 |
+| `config/oec.seed` | 以官方 R3S/Rockchip 构建 seed 为基线，选中 OEC 单机型，保留 iStoreOS 常用功能 |
+| `scripts/oec-image.py` | 生成及检查 OEC GPT 镜像，验证 GPT CRC、目标分区、文件系统及固件元数据 |
+| `scripts/build.sh` | 下载源、安装 feed、编译、验证并导出构建产物 |
+
+## 分区及升级机制
+
+| eMMC 分区 | 起始 LBA | 扇区数 | 用途 | 升级行为 |
+| --- | ---: | ---: | --- | --- |
+| p1 | 16384 | 8192 | uboot | 保留 |
+| p2 | 24576 | 8192 | misc | 保留 |
+| p3 | 32768 | 262144 | boot（预留） | 保留 |
+| p4 | 294912 | 8192 | env | 保留 |
+| p5 | 303104 | 131072 | kernel_op，64 MiB FAT16 | 更新 |
+| p6 | 434176 | 524288 | rootfs，256 MiB SquashFS | 更新 |
+| p7 | 958464 | 4194304 | userdata，2 GiB ext4 | 保留 |
+
+生成镜像含主要 GPT 表到 p7 起始标记，刻意省略引导程序和 p7 数据。升级脚本只向现有设备 p5、p6 写入相应分区，并验证布局和镜像长度等条件。现有 GPT、PARTUUID、p1–p4、p7 及独立 SATA 磁盘均不写入。这样补丁在本项目的 `/rom` 内，恢复出厂设置后仍然存在。
+
+首次迁移需确保原配置和完整备份可用。构建成功仅表示通过静态检查，仍需在用户明确授权后做 `sysupgrade -T` 和首次实际升级，再核对系统版本、网络、存储、服务及恢复出厂行为。第三方软件尤其 kmod 需匹配当前内核 ABI。
+
+## Linux 本地构建
+
+推荐 GitHub 托管的 Ubuntu 24.04 x86-64 runner。如果使用本地 Ubuntu，安装 workflow 中列出的依赖，使用普通用户在具备足够空间的目录执行：
+
+```bash
+./scripts/build.sh
+```
+
+可用 `OEC_UPSTREAM_REF` 指定官方源码提交，`OEC_BUILD_DIR` 指定新的构建目录，`OEC_JOBS` 控制并行度。构建结果输出在 `.build/artifacts/`；重复构建使用新的构建目录。
+
+## 来源及实机记录
+
+- [官方 iStoreOS 源码](https://github.com/istoreos/istoreos)
+- [官方 Rockchip R3S 构建 seed](https://fw0.koolcenter.com/iStoreOS/r3s/config.seed) 和 [feeds.conf](https://fw0.koolcenter.com/iStoreOS/r3s/feeds.conf)
+- [原作者 OEC/OECT 发布帖](https://www.koolcenter.com/t/topic/4717) 和 [固件目录](https://fw.koolcenter.com/iStoreOS/alpha/oec/)
+- [Armbian OEC 硬件适配参考](https://github.com/ophub/amlogic-s9xxx-armbian/pull/2736)
+
+原作者公开的 `istoreos-25.12.6-2026120415-oec-squashfs-sysupgrade.img.gz` SHA-256 为 `91881e9ff7fd6ee644e9ded1a0354880e977531cd0e3a3489ed165b12fa64e93`。该镜像的 OEC DTB 经反编译并重新编译后，SHA-256 完全相同（`fb9894ceaca3e5d411f9bac4e22f9baa1aaadf2ea9b6a0a45bc0a3f5edf6b029`）。设备树来自公开固件的静态内容，未使用实机个人配置。使用者应遵守上游各组件的许可。内置升级脚本 SHA-256 为 `6938707e5ba8510d56478ae3ad0a961d043d1e7d648209142df9090094d33cdd`。
+
+2026-12-19，当前 OECT 实机从 25.12.5-2026091117 / 6.12.94 保留配置升级至原作者 25.12.6-2026120415 / 6.12.112。SSH、Web、QuickStart、DNS 与 Docker 恢复，原分区 UUID 及 `/overlay` 保持，升级脚本也成功保留。该记录验证了升级机制；本项目自编译产物等待 CI 和实机验证。

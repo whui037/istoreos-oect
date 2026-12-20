@@ -2,6 +2,18 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 . /lib/functions.sh
 leds=/sys/class/leds
+status_file=/var/run/oect-led.status
+
+publish_status() {
+	printf '{"mode":"%s","color":"%s","effect":"%s","reason":"%s","updated":%s}\n' \
+		"$mode" "$1" "$2" "$3" "$(date +%s)" > "$status_file.new"
+	mv -f "$status_file.new" "$status_file"
+}
+
+show_status() {
+	set_color "$1"
+	publish_status "$1" "$2" "$3"
+}
 
 set_color() {
 	case "$1" in
@@ -43,6 +55,7 @@ auto_color() {
 		next_disk_check=$((now_seconds+15))
 	fi
 	if [ "$network_check" = 1 ] && ! ping -c 1 -W 1 "$ping_host" >/dev/null 2>&1; then
+		publish_status white-green blink network
 		set_color white
 		sleep 1
 		set_color green
@@ -57,12 +70,16 @@ auto_color() {
 	cpu=0
 	[ "$delta" -le 0 ] || cpu=$((100*(delta-idle+prev_idle)/delta))
 	prev_total=$total prev_idle=$idle
-	if [ "${temp:-0}" -ge "$temperature" ] || [ "${disk:-0}" -ge "$disk_threshold" ]; then
-		set_color pink
-	elif [ "$cpu" -ge "$cpu_threshold" ] || [ "${mem:-0}" -ge "$mem_threshold" ]; then
-		set_color yellow
+	if [ "${temp:-0}" -ge "$temperature" ]; then
+		show_status pink steady temperature
+	elif [ "${disk:-0}" -ge "$disk_threshold" ]; then
+		show_status pink steady disk
+	elif [ "$cpu" -ge "$cpu_threshold" ]; then
+		show_status yellow steady cpu
+	elif [ "${mem:-0}" -ge "$mem_threshold" ]; then
+		show_status yellow steady memory
 	else
-		set_color cyan
+		show_status cyan steady normal
 	fi
 }
 
@@ -74,6 +91,8 @@ done
 config_load oect-led
 config_get mode settings mode manual
 config_get color settings color green
+case "$mode" in manual|auto|breathe|off) ;; *) mode=manual;; esac
+case "$color" in red|green|blue|yellow|pink|cyan|white) ;; *) color=green;; esac
 config_get_bool night settings night 0
 config_get night_start settings night_start 23:00
 config_get night_end settings night_end 07:00
@@ -88,21 +107,24 @@ prev_total=$1 prev_idle=$2
 next_disk_check=0
 disk=0
 breath_pid=
-trap '[ -z "$breath_pid" ] || { kill "$breath_pid" 2>/dev/null; wait "$breath_pid" 2>/dev/null; }; set_color green; exit 0' TERM INT
+trap '[ -z "$breath_pid" ] || { kill "$breath_pid" 2>/dev/null; wait "$breath_pid" 2>/dev/null; }; set_color green; rm -f "$status_file" "$status_file.new"; exit 0' TERM INT
 while :; do
-	if night_active || [ "$mode" = off ]; then
-		set_color off
+	if [ "$mode" = off ]; then
+		show_status off off disabled
+	elif night_active; then
+		show_status off off night
 	elif [ "$mode" = breathe ]; then
 		set_color off
+		publish_status "$color" breathe manual
 		/usr/sbin/oect-led-breathe "$color" &
 		breath_pid=$!
-		wait "$breath_pid" || { set_color off; sleep 2; }
+		wait "$breath_pid" || { show_status off off error; sleep 2; }
 		breath_pid=
 		continue
 	elif [ "$mode" = auto ]; then
 		auto_color
 	else
-		set_color "$color"
+		show_status "$color" steady manual
 	fi
 	sleep 2
 done

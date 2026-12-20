@@ -1,12 +1,48 @@
 'use strict';
 'require view';
 'require form';
+'require fs';
+'require poll';
+
+function liveStatus() {
+	var text = E('strong', {}, '正在读取…');
+	var dot = E('span', {style:'display:inline-block;width:12px;height:12px;border:1px solid #a0a0a0;border-radius:50%;background:#777;flex:none'});
+	var row = E('div', {style:'display:flex;align-items:center;gap:10px;min-height:28px'}, [dot, text]);
+	var modes = {manual:'手动颜色',breathe:'呼吸灯',auto:'系统状态',off:'关闭'};
+	var colors = {red:['红色','#e53935'],green:['绿色','#34b853'],blue:['蓝色','#3489ff'],yellow:['黄色','#e5bd18'],pink:['粉色','#e65cab'],cyan:['青色','#13b9c7'],white:['白色','#fff'],off:['熄灭','#777'],'white-green':['白色 / 绿色','linear-gradient(90deg,#fff 50%,#34b853 50%)']};
+	var effects = {steady:'常亮',breathe:'呼吸',blink:'闪烁',off:''};
+	var reasons = {normal:'系统正常',temperature:'CPU 温度超限',disk:'磁盘容量超限',cpu:'CPU 使用率超限',memory:'内存使用率超限',network:'网络异常',night:'夜间自动熄灯',disabled:'已关闭',error:'呼吸灯运行异常'};
+	var lastUpdate, observedAt = 0, attached = false;
+	function unavailable() {
+		dot.style.background = '#777';
+		text.textContent = '暂未获取运行状态';
+	}
+	function refresh() {
+		if (row.isConnected) attached = true;
+		else if (attached) { poll.remove(refresh); return Promise.resolve(); }
+		return fs.read('/var/run/oect-led.status').then(function(raw) {
+			var state = JSON.parse(raw);
+			if (lastUpdate !== state.updated) {
+				lastUpdate = state.updated;
+				observedAt = Date.now();
+			}
+			if (!modes[state.mode] || !colors[state.color] || Date.now() - observedAt > 15000) return unavailable();
+			dot.style.background = colors[state.color][1];
+			text.textContent = [modes[state.mode], colors[state.color][0] + (effects[state.effect] || ''), reasons[state.reason]].filter(Boolean).join(' · ');
+		}).catch(unavailable);
+	}
+	poll.add(refresh, 3);
+	return row;
+}
 
 return view.extend({
 	render: function() {
 		var m = new form.Map('oect-led', 'OECT LED 指示灯', '设置 RGB 指示灯、状态提醒和夜间熄灯。保存并应用后立即生效。');
 		var s = m.section(form.NamedSection, 'settings', 'led');
-		var o = s.option(form.ListValue, 'mode', '工作模式');
+		var o = s.option(form.DummyValue, '_live_status', '当前运行状态');
+		o.renderWidget = liveStatus;
+		o.parse = function() { return Promise.resolve(); };
+		o = s.option(form.ListValue, 'mode', '工作模式');
 		o.value('manual', '手动颜色');
 		o.value('breathe', '呼吸灯');
 		o.value('auto', '系统状态');

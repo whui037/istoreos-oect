@@ -1,7 +1,7 @@
 {
 	"luci-app-oect-led": {
 		"description": "Manage OECT LED settings",
-		"read": {"uci": ["oect-led"]},
+		"read": {"uci": ["oect-led"], "file": {"/var/run/oect-led.status": ["read"]}},
 		"write": {"uci": ["oect-led"]}
 	}
 }

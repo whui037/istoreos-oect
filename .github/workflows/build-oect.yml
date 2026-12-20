@@ -30,7 +30,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
-      OEC_JOBS: '3'
+      OEC_BUILD_DIR: ${{ github.workspace }}/.build
+      CCACHE_MAXSIZE: 2G
     steps:
       - name: Checkout OECT project
         uses: actions/checkout@v4
@@ -49,18 +50,75 @@ jobs:
           python3 -m unittest discover -s tests -v
           dtc -I dts -O dtb -o /tmp/oec.dtb device/rk3566-oec.dts
           test "$(fdtget -t s /tmp/oec.dtb / compatible)" = 'onething,oec rockchip,rk3566'
-      - name: Compile official iStoreOS with OECT adaptation
+      - name: Prepare official source and firmware configuration
+        id: source
         env:
           DISPATCH_REF: ${{ inputs.upstream_ref }}
           EVENT_NAME: ${{ github.event_name }}
-          OEC_BUILD_DIR: ${{ github.workspace }}/.build
         run: |
           if [[ "$EVENT_NAME" == schedule ]]; then
             export OEC_UPSTREAM_REF=istoreos-25.12
           elif [[ -n "$DISPATCH_REF" ]]; then
             export OEC_UPSTREAM_REF="$DISPATCH_REF"
           fi
-          ./scripts/build.sh
+          ./scripts/build.sh prepare
+          echo "revision=$(git -C .build/istoreos rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "host=$(printf '%s\n' "$ImageOS" "$ImageVersion" "$GITHUB_WORKSPACE" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Restore source download cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .build/istoreos/dl
+          key: oect-dl-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: oect-dl-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Download source packages
+        run: ./scripts/build.sh download
+      - name: Save source download cache
+        uses: actions/cache/save@v5
+        with:
+          path: .build/istoreos/dl
+          key: oect-dl-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Restore exact toolchain and host tools cache
+        id: toolchain
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            .build/istoreos/staging_dir/host
+            .build/istoreos/staging_dir/toolchain-*
+          key: oect-toolchain-v1-${{ steps.source.outputs.host }}-${{ steps.source.outputs.revision }}-${{ hashFiles('.build/istoreos/.config') }}
+      - name: Restore compiler object cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .build/istoreos/.ccache
+          key: oect-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: oect-ccache-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Prepare host tools and cross compiler
+        env:
+          OEC_TOOLCHAIN_CACHE_HIT: ${{ steps.toolchain.outputs.cache-hit }}
+        run: ./scripts/build.sh toolchain
+      - name: Save validated toolchain and host tools cache
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            .build/istoreos/staging_dir/host
+            .build/istoreos/staging_dir/toolchain-*
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+      - name: Compile official iStoreOS with OECT adaptation
+        run: ./scripts/build.sh firmware
+      - name: Report compiler object cache statistics
+        id: ccache
+        if: ${{ !cancelled() }}
+        run: |
+          if [[ -d "$OEC_BUILD_DIR/istoreos/.ccache" ]]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+            CCACHE_DIR="$OEC_BUILD_DIR/istoreos/.ccache" ccache --show-stats
+          fi
+      - name: Save compiler object cache
+        if: ${{ !cancelled() && steps.ccache.outputs.present == 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: .build/istoreos/.ccache
+          key: oect-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload validated candidate firmware and build provenance
         uses: actions/upload-artifact@v4
         with:

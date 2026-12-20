@@ -7,40 +7,72 @@ source "$project/config/upstream.env"
 ref=${OEC_UPSTREAM_REF:-$UPSTREAM_REF}
 build_dir=${OEC_BUILD_DIR:-$project/.build}
 jobs=${OEC_JOBS:-$(nproc)}
-if [[ -e "$build_dir" ]]; then
-    echo "Build directory already exists: $build_dir. Use a fresh directory." >&2
-    exit 1
+phase=${1:-all}
+case "$phase" in all|prepare|download|toolchain|firmware) ;; *) echo "Unknown build phase: $phase" >&2; exit 2 ;; esac
+if [[ "$phase" == all || "$phase" == prepare ]]; then
+    if [[ -e "$build_dir" ]]; then
+        echo "Build directory already exists: $build_dir. Use a fresh directory." >&2
+        exit 1
+    fi
+    mkdir -p "$build_dir"
+    build_dir=$(cd "$build_dir" && pwd)
+    src="$build_dir/istoreos"
+    git init -q "$src"
+    git -C "$src" remote add origin "$UPSTREAM_URL"
+    git -C "$src" fetch --depth=1 origin "$ref"
+    git -C "$src" checkout --detach FETCH_HEAD
+    "$project/scripts/prepare-source.sh" "$src"
+    cd "$src"
+    ./scripts/feeds update -a
+    ./scripts/feeds install -a
+    # WeeChat is not selected in this firmware. Its upstream LuCI metadata
+    # currently generates a recursive Kconfig dependency even when unselected.
+    if [[ -L package/feeds/luci/luci-app-weechat ]]; then
+        unlink package/feeds/luci/luci-app-weechat
+    fi
+    # Start configuration from the original seed after feed scanning.
+    cp "$project/config/oec.seed" .config
+    mkdir -p logs
+    make defconfig 2>&1 | tee logs/defconfig.log
+    if grep -Eq 'recursive dependency detected|(^|:)error:' logs/defconfig.log; then
+        echo 'Kconfig reported an error; refusing to continue with an incomplete configuration.' >&2
+        exit 1
+    fi
+    for opt in CONFIG_TARGET_rockchip_armv8_DEVICE_onething_oec CONFIG_TARGET_ROOTFS_SQUASHFS CONFIG_PACKAGE_quickstart CONFIG_PACKAGE_luci-app-quickstart CONFIG_PACKAGE_luci-app-store CONFIG_PACKAGE_dockerd CONFIG_PACKAGE_kmod-ata-ahci-dwc; do
+        grep -qx "$opt=y" .config || { echo "Required build option lost: $opt" >&2; exit 1; }
+    done
+    grep -qx 'CONFIG_TARGET_KERNEL_PARTSIZE=64' .config
+    grep -qx 'CONFIG_TARGET_ROOTFS_PARTSIZE=256' .config
+    if [[ "$phase" == prepare ]]; then exit 0; fi
+else
+    build_dir=$(cd "$build_dir" && pwd)
+    src="$build_dir/istoreos"
+    cd "$src"
+    [[ -s .config ]] || { echo 'Run the prepare phase first.' >&2; exit 1; }
 fi
-mkdir -p "$build_dir"
-build_dir=$(cd "$build_dir" && pwd)
-src="$build_dir/istoreos"
-git init -q "$src"
-git -C "$src" remote add origin "$UPSTREAM_URL"
-git -C "$src" fetch --depth=1 origin "$ref"
-git -C "$src" checkout --detach FETCH_HEAD
-"$project/scripts/prepare-source.sh" "$src"
-cd "$src"
-./scripts/feeds update -a
-./scripts/feeds install -a
-# WeeChat is not selected in this firmware. Its upstream LuCI metadata
-# currently generates a recursive Kconfig dependency even when unselected.
-if [[ -L package/feeds/luci/luci-app-weechat ]]; then
-    unlink package/feeds/luci/luci-app-weechat
+
+if [[ "$phase" == all || "$phase" == download ]]; then
+    make download -j8
+    if [[ "$phase" == download ]]; then exit 0; fi
 fi
-# Start configuration from the original seed after feed scanning.
-cp "$project/config/oec.seed" .config
-mkdir -p logs
-make defconfig 2>&1 | tee logs/defconfig.log
-if grep -Eq 'recursive dependency detected|(^|:)error:' logs/defconfig.log; then
-    echo 'Kconfig reported an error; refusing to continue with an incomplete configuration.' >&2
-    exit 1
+
+if [[ "$phase" == all || "$phase" == toolchain ]]; then
+    # Git checkout timestamps are new on every runner. Only refresh stamps
+    # after the workflow has restored an exact, configuration-matched cache.
+    if [[ "${OEC_TOOLCHAIN_CACHE_HIT:-false}" == true ]]; then
+        shopt -s nullglob
+        tool_stamps=(staging_dir/host/stamp/.tools_compile_*)
+        gcc_stamps=(staging_dir/toolchain-*/stamp/.gcc_final_installed)
+        chain_stamps=(staging_dir/toolchain-*/stamp/.toolchain_compile)
+        if [[ ${#tool_stamps[@]} -gt 0 && ${#gcc_stamps[@]} == 1 && ${#chain_stamps[@]} == 1 ]]; then
+            touch "${tool_stamps[@]}" "${gcc_stamps[@]}" "${chain_stamps[@]}"
+        fi
+        shopt -u nullglob
+    fi
+    make -j"$jobs" prepare V=s || make -j1 prepare V=s
+    if [[ "$phase" == toolchain ]]; then exit 0; fi
 fi
-for opt in CONFIG_TARGET_rockchip_armv8_DEVICE_onething_oec CONFIG_TARGET_ROOTFS_SQUASHFS CONFIG_PACKAGE_quickstart CONFIG_PACKAGE_luci-app-quickstart CONFIG_PACKAGE_luci-app-store CONFIG_PACKAGE_dockerd CONFIG_PACKAGE_kmod-ata-ahci-dwc; do
-    grep -qx "$opt=y" .config || { echo "Required build option lost: $opt" >&2; exit 1; }
-done
-grep -qx 'CONFIG_TARGET_KERNEL_PARTSIZE=64' .config
-grep -qx 'CONFIG_TARGET_ROOTFS_PARTSIZE=256' .config
-make download -j8
+
 make -j"$jobs" V=s || make -j1 V=s
 
 out="$build_dir/artifacts"

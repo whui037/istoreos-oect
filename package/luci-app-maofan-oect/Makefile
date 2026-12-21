@@ -1,8 +1,10 @@
+# Modified by the iStoreOS OECT project from MaoFan v1.3.1 (Apache-2.0).
+# Combined upstream packages into the OECT APK.
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-maofan-oect
 PKG_VERSION:=1.3.1
-PKG_RELEASE:=21
+PKG_RELEASE:=24
 PKG_LICENSE:=Apache-2.0
 
 include $(INCLUDE_DIR)/package.mk

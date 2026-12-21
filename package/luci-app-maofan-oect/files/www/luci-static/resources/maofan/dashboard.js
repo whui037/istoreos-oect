@@ -1,3 +1,7 @@
+/*
+ * Modified by the iStoreOS OECT project from MaoFan v1.3.1 (Apache-2.0).
+ * Adapted the dashboard, module integration and local package version handling.
+ */
 'use strict';
 'require baseclass';
 'require maofan.core as core';
@@ -8,7 +12,7 @@
 'require maofan.service-cards as serviceCards';
 
 var VERSION = '1.3.1';
-var LOCAL_PACKAGE = 'OECT r21';
+var LOCAL_PACKAGE = 'OECT r24';
 var SVG_NS = 'http://www.w3.org/2000/svg';
 var DEFAULT_VISIBLE_DEVICES = 6;
 
@@ -878,7 +882,7 @@ function mount(root, api) {
 
 	var css = document.createElement('link');
 	css.rel = 'stylesheet';
-	css.href = (typeof L !== 'undefined' ? L.resource() : '/resources') + '/maofan/dashboard.css?v=' + VERSION + '-22';
+	css.href = (typeof L !== 'undefined' ? L.resource() : '/resources') + '/maofan/dashboard.css?v=' + VERSION + '-23';
 	document.head.appendChild(css);
 	root.classList.add('mf-dashboard');
 

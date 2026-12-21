@@ -5,3 +5,15 @@ Copyright 2012 David Menting <david@nut-bolt.nl>
 Copyright 2008-2022 Jo-Philipp Wich <jo@mein.io>
 See retained source headers for additional Bootstrap CSS author notices.
 OpenWrt marks remain property of their respective owners.
+
+iStoreOS OECT modifications
+Based on MaoFan v1.3.1 (fbabd51c0ca6ea7e7c735fe9aee7444c1ab93b11).
+Upstream: https://github.com/huladabang/luci-theme-maofan
+Modified by the iStoreOS OECT project for iStoreOS 25.12 integration,
+including package assembly, theme, dashboard, menu and service adaptations.
+The original copyright and attribution notices are retained.
+
+The iStoreOS icon (www/luci-static/maofan/istoreos-icon.png) is sourced from
+https://site.istoreos.com/favicon.ico. Rights in the iStoreOS brand and icon
+remain with their respective owner. The Apache-2.0 code license does not
+grant rights to use the iStoreOS brand or icon.

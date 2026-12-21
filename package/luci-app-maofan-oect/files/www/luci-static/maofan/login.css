@@ -1,3 +1,7 @@
+/*
+ * Modified by the iStoreOS OECT project from MaoFan v1.3.1 (Apache-2.0).
+ * Adapted login page branding and styles.
+ */
 /* Maofan OpenWrt Login Page Styles (Option A: Fullscreen Wallpaper + Centered Glass Card) v1.0.0 */
 
 :root {
@@ -260,16 +264,11 @@ html[data-darkmode="true"] .mf-login-body.has-photo .mf-login-scrim {
 	opacity: 0.92;
 }
 
-.mf-login-cat {
+.mf-login-icon {
 	display: block;
 	width: 14px;
 	height: 15px;
 	object-fit: contain;
-}
-
-html[data-darkmode="true"] .mf-login-cat {
-	filter: brightness(0) invert(1);
-	opacity: 0.92;
 }
 
 .mf-login-model {

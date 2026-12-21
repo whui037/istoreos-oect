@@ -1,4 +1,6 @@
 #!/bin/sh /etc/rc.common
+# Modified by the iStoreOS OECT project from MaoFan v1.3.1 (Apache-2.0).
+# Adapted collector service integration.
 
 START=95
 STOP=10

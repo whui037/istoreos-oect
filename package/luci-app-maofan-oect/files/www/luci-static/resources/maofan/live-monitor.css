@@ -1,3 +1,4 @@
+/* Derived from MaoFan v1.3.1 and modified by the iStoreOS OECT project (Apache-2.0). */
 .mf-monitor-metric { position: relative; overflow: hidden; padding-bottom: 46px; min-height: 128px; }
 .mf-monitor-metric .mf-kpi-head { margin-bottom: 6px; }
 .mf-monitor-value { display: block; font-size: 24px; font-weight: 700; line-height: 1.4; color: var(--mf-ink); }

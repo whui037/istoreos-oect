@@ -1,3 +1,7 @@
+/*
+ * Modified by the iStoreOS OECT project from MaoFan v1.3.1 (Apache-2.0).
+ * Adapted menu rendering and routing for iStoreOS.
+ */
 'use strict';
 'require baseclass';
 'require ui';

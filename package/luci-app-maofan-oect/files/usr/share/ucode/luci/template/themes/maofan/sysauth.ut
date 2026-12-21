@@ -1,4 +1,8 @@
 {#
+ Modified by the iStoreOS OECT project from MaoFan v1.3.1 (Apache-2.0).
+ Adapted login branding and stylesheet integration.
+-#}
+{#
  Maofan OpenWrt Theme Login Template (Option A: Fullscreen Wallpaper + Centered Glass Card)
  Licensed under Apache-2.0.
 -#}
@@ -69,7 +73,7 @@
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 		<title>{{ entityencode(brand_title, true) }} - 登录</title>
-		<link rel="icon" href="{{ media }}/cat-logo.svg" type="image/svg+xml">
+		<link rel="icon" href="{{ media }}/istoreos-icon.png" type="image/png">
 		<script>
 			(function() {
 				try {
@@ -79,7 +83,7 @@
 				} catch (e) {}
 			})();
 		</script>
-		<link rel="stylesheet" href="{{ media }}/login.css?v=1.3.1-1">
+		<link rel="stylesheet" href="{{ media }}/login.css?v=1.3.1-22">
 	</head>
 	<body class="mf-login-body" data-gradient="0">
 		<div class="mf-login-bg" aria-hidden="true">
@@ -98,7 +102,7 @@
 						<div class="mf-login-wordmark" title="{{ entityencode(brand_title, true) }} · 猫点饭主题">
 							<span class="mf-login-brand-name">{{ entityencode(brand_title, true) }}</span>
 							<span class="mf-login-pill" aria-hidden="true">
-								<img class="mf-login-cat" src="{{ media }}/cat-logo.svg" alt="">
+								<img class="mf-login-icon" src="{{ media }}/istoreos-icon.png" alt="">
 							</span>
 						</div>
 						{% if (model): %}

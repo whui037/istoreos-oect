@@ -60,6 +60,8 @@
 
 插件与固件使用同一份 [MaoFan 源码](package/luci-app-maofan-oect)。界面和后台功能可以独立打包为 APK 进行升级，无需重新编译固件，具体流程见 [插件维护文档](package/luci-app-maofan-oect/README.md)。
 
+MaoFan 定制插件基于 [上游 MaoFan v1.3.1](https://github.com/huladabang/luci-theme-maofan/tree/fbabd51c0ca6ea7e7c735fe9aee7444c1ab93b11)，采用 Apache-2.0 许可证。项目保留原版权和署名，并在修改文件中标明 OECT 修改。详见 [许可证及修改声明](package/luci-app-maofan-oect/README.md#许可证与修改声明)。
+
 固件构建验证将检查插件是否安装、主题及仪表盘文件是否完整，并将为当前目标编译的 APK 放在构建产物的 `luci-packages/` 中。
 
 ## Linux 本地构建

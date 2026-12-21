@@ -4,6 +4,19 @@
 
 上游项目 [huladabang/luci-theme-maofan](https://github.com/huladabang/luci-theme-maofan)，Apache-2.0。许可证及作者声明见 LICENSE、NOTICE。
 
+## 许可证与修改声明
+
+本插件是 iStoreOS OECT 项目基于 MaoFan v1.3.1 制作的独立定制版本。相对于上游，主要修改包括：
+
+- 将主题、仪表盘、采集服务和 NAT 探测工具合并为适用于 iStoreOS 25.12 的 APK，并调整安装流程及默认设置。
+- 适配 iStoreOS 菜单、QuickStart 入口、侧栏、登录页、品牌图标和响应式布局。
+- 扩展首页的实时监控、磁盘信息、系统信息、存储及下载服务模块。
+- 调整本地升级、版本显示及相关 RPC 集成。
+
+修改过的上游源码文件均带有 OECT 修改声明，保留原版权及署名。源码和 APK 均随附 [Apache-2.0 许可证](LICENSE) 和 [NOTICE](NOTICE)，安装后位于 `/usr/share/maofan/`。本项目的定制代码同样采用 Apache-2.0 许可证。
+
+iStoreOS 品牌图标取自 [iStoreOS 官网](https://site.istoreos.com/favicon.ico)。该品牌标识的权利归其权利人所有，适用独立的商标及素材授权。Apache-2.0 代码许可证并不授予该品牌的使用权。本定制版本由 iStoreOS OECT 项目维护。
+
 ## 源码结构
 
 - `files/www/luci-static/maofan/`：主题、侧栏、登录页样式与脚本。

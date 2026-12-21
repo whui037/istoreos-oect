@@ -1,3 +1,7 @@
+/*
+ * Modified by the iStoreOS OECT project from MaoFan v1.3.1 (Apache-2.0).
+ * Adapted dashboard layout, responsive cards and OECT modules.
+ */
 /* Maofan OpenWrt Dashboard Styles v0.3.0 */
 
 .mf-dashboard {
@@ -1499,6 +1503,7 @@ html[data-darkmode="true"] .mf-dot.is-down {
 
 .mf-kpi-link {
 	margin-left: auto;
+	white-space: nowrap;
 	font-size: 11px;
 	font-weight: 600;
 	color: var(--mf-ink);
@@ -5014,7 +5019,6 @@ html[data-darkmode="true"] .mf-sort-menu {
 	.mf-overview-frame .mf-monitor-metrics > .mf-card:nth-last-child(-n+2) { grid-column: span 1; }
 	.mf-overview-frame .mf-card { padding-inline: 12px; }
 	.mf-overview-frame .mf-kpi-title { font-size: 12px; }
-	.mf-overview-frame .mf-kpi-link { margin-left: 0; }
 	.mf-overview-frame .mf-kpi-num { font-size: 22px; }
 	.mf-overview-frame .mf-kpi-max { font-size: 11px; }
 	.mf-overview-frame .mf-monitor-value { font-size: 21px; }

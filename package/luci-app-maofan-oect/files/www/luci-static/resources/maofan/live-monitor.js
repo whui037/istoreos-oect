@@ -1,3 +1,4 @@
+/* Derived from MaoFan v1.3.1 and modified by the iStoreOS OECT project (Apache-2.0). */
 'use strict';
 'require baseclass';
 'require maofan.core as core';

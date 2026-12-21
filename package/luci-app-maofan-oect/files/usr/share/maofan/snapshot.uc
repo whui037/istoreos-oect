@@ -1,3 +1,7 @@
+/*
+ * Modified by the iStoreOS OECT project from MaoFan v1.3.1 (Apache-2.0).
+ * Adapted the dashboard snapshot for OECT telemetry.
+ */
 'use strict';
 import * as fs from 'fs';
 import { connect } from 'ubus';

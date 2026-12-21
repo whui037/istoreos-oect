@@ -1,3 +1,5 @@
+# Modified by the iStoreOS OECT project from MaoFan v1.3.1 (Apache-2.0).
+# Adapted package defaults for OECT.
 config main 'main'
 	option brand_title ''
 	option nav_layout 'side'

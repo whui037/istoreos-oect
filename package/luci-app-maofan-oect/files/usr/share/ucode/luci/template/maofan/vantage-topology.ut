@@ -1,0 +1,18 @@
+{% include('header') %}
+
+<div id="view">
+	<div class="spinning">{{ _('Loading view…') }}</div>
+	<script>
+		// This isolated frame hosts the original Vantage app. Give it the
+		// Vantage media context so its non-Vantage-theme redirect is skipped.
+		L.env.media = '/luci-static/vantage';
+		// The dashboard frame does not own keyboard focus when the main
+		// Maofan page does. Enable Vantage's native unfocused animation mode.
+		document.documentElement.setAttribute('data-vt-unfocused', 'moving');
+		L.require('ui').then(function(ui) {
+			ui.instantiateView('vantage/overview', {% if (resource_version): %}'{{ resource_version }}'{% else %}undefined{% endif %});
+		});
+	</script>
+</div>
+
+{% include('footer') %}

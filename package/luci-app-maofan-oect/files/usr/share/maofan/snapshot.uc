@@ -102,9 +102,14 @@ let cpu_line = proc_stat[0] ?? '';
 let ticks = map(split(trim(cpu_line), /\s+/), v => +v);
 shift(ticks);
 let cpu_cores = 0;
+let cpu_ticks_by_core = [];
 for (let line in proc_stat) {
-	if (match(line, /^cpu[0-9]+\s/))
+	if (match(line, /^cpu[0-9]+\s/)) {
 		cpu_cores++;
+		let values = split(trim(line), /\s+/);
+		shift(values);
+		push(cpu_ticks_by_core, map(values, v => +v));
+	}
 }
 
 let cpu_freq_khz = num('/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq')
@@ -1368,6 +1373,13 @@ function clean_board_model(b) {
 	return length(host) ? host : (length(raw) ? raw : 'OpenWrt');
 }
 
+let temporary_storage = null;
+let tmp_df = command('df -k /tmp 2>/dev/null');
+for (let line in split(tmp_df ?? '', '\n')) {
+	let fields = split(trim(line), /\s+/);
+	if (length(fields) >= 6 && fields[5] == '/tmp')
+		temporary_storage = { btotal: +fields[1], bavail: +fields[3], frsize: 1024 };
+}
 let system_clock = localtime(now);
 let response = {
 	time: now,
@@ -1401,6 +1413,9 @@ let response = {
 	counters,
 	latest_rate: cache_valid ? cache.wan_latest : null,
 	cpu: ticks,
+	cpu_ticks_by_core,
+	load_avg,
+	temporary_storage,
 	cpu_cores: cpu_cores > 0 ? cpu_cores : null,
 	cpu_freq_mhz: cpu_freq_mhz,
 	cpu_percent: cache_valid ? cache.cpu_percent : null,

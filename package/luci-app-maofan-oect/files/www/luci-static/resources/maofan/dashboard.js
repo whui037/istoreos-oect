@@ -1,13 +1,15 @@
 'use strict';
 'require baseclass';
 'require maofan.core as core';
+'require maofan.live-monitor as liveMonitor';
+'require maofan.vantage-topology as vantageTopology';
 'require maofan.overlays as overlays';
 'require maofan.system-info as systemInfo';
 'require maofan.disk-info as diskInfo';
 'require maofan.service-cards as serviceCards';
 
 var VERSION = '1.3.1';
-var LOCAL_PACKAGE = 'OECT r7';
+var LOCAL_PACKAGE = 'OECT r16';
 var SVG_NS = 'http://www.w3.org/2000/svg';
 var DEFAULT_VISIBLE_DEVICES = 6;
 
@@ -877,7 +879,7 @@ function mount(root, api) {
 
 	var css = document.createElement('link');
 	css.rel = 'stylesheet';
-	css.href = (typeof L !== 'undefined' ? L.resource() : '/resources') + '/maofan/dashboard.css?v=' + VERSION + '-18';
+	css.href = (typeof L !== 'undefined' ? L.resource() : '/resources') + '/maofan/dashboard.css?v=' + VERSION + '-22';
 	document.head.appendChild(css);
 	root.classList.add('mf-dashboard');
 
@@ -949,6 +951,8 @@ function mount(root, api) {
 			connModal.close();
 		if (deviceDrawer)
 			deviceDrawer.close();
+		if (ui && ui.topology)
+			ui.topology.destroy();
 		if (ui && ui.systemInfo)
 			ui.systemInfo.destroy();
 		if (ui && ui.diskInfo)
@@ -1960,23 +1964,7 @@ function mount(root, api) {
 		var errorEl = el('div', 'mf-notice warn', '');
 		errorEl.style.display = 'none';
 
-		// 4 KPI metric cards
-		function makeRateCard(title, iconName, colorCls, noteText) {
-			var c = el('section', 'mf-card mf-kpi');
-			var head = add(el('div', 'mf-kpi-head'), [
-				icon(iconName, 'mf-kpi-ico ' + colorCls),
-				el('span', 'mf-kpi-title', title)
-			]);
-			var numEl = el('span', 'mf-kpi-num ' + colorCls, '—');
-			var unitEl = el('span', 'mf-kpi-unit', '');
-			var valWrap = add(el('div', 'mf-kpi-val'), [numEl, unitEl]);
-			var noteEl = el('div', 'mf-note', noteText);
-			add(c, [head, valWrap, noteEl]);
-			return { card: c, numEl: numEl, unitEl: unitEl, noteEl: noteEl };
-		}
-
-		var downCard = makeRateCard('下载速率', 'down', 'mf-down', 'WAN 实际接收速率');
-		var upCard = makeRateCard('上传速率', 'up', 'mf-up', 'WAN 实际发送速率');
+		var monitor = liveMonitor.create({ el: el, add: add, icon: icon, cardHeader: cardHeader });
 
 		// Connections KPI card (clickable to open live connections monitor)
 		var connCard = el('section', 'mf-card mf-kpi mf-kpi-clickable');
@@ -2031,12 +2019,9 @@ function mount(root, api) {
 		var natFoot = add(el('div', 'mf-nat-foot'), [natNote, natExtLink]);
 		add(natCard, [natHead, natValWrap, natFoot]);
 
-		var metrics = add(el('div', 'mf-metrics'), [
-			downCard.card,
-			upCard.card,
-			connCard,
-			natCard
-		]);
+		add(monitor.metrics, [connCard, natCard]);
+		var metrics = add(el('div', 'mf-overview-frame'), [monitor.metrics]);
+
 
 		// Full-width Hardware Ports Strip Card (Ethernet + USB)
 		var portsCard = el('section', 'mf-card mf-ports-bar-card');
@@ -2058,7 +2043,7 @@ function mount(root, api) {
 		add(portsCard, [portsCardHead, hwPortsRow]);
 
 		// Traffic chart card (5m / 15m real-time rate + Today 24h / 7-day whole-home totals)
-		var trafficCard = el('section', 'mf-card mf-equal-card');
+		var trafficCard = el('section', 'mf-card mf-traffic-card');
 		var trafficSubEl = el('span', 'mf-title-sub', '');
 		trafficSubEl.style.display = 'none';
 		var trafficHeadLeft = add(el('div', 'mf-card-title-left'), [
@@ -2093,7 +2078,7 @@ function mount(root, api) {
 		add(trafficCard, [add(el('div', 'mf-card-head'), [trafficHeadLeft, trafficTools]), chartWrap]);
 
 		// Internet info card (aligned strictly to match Traffic chart height)
-		var internetCard = el('section', 'mf-card mf-equal-card mf-internet-card');
+		var internetCard = el('section', 'mf-card mf-internet-card');
 		var wanTabsEl = el('div', 'mf-seg mf-seg-xs mf-wan-tabs');
 		wanTabsEl.style.display = 'none';
 		var wanProtoDot = el('i', 'mf-proto-dot');
@@ -2286,61 +2271,15 @@ function mount(root, api) {
 
 		add(devicesCard, [devHead, wifiFilterBar, tableWrap, emptyClientsEl, toggleMoreBtn, nlbwNoticeEl, offloadNoticeEl]);
 
-		// Router hardware status card (strict 4-column alignment for bar metrics)
-		var hwCard = el('section', 'mf-card mf-hw-card');
-
-		var cpuPctEl = el('strong', 'mf-hw-pct', '—');
-		var cpuSegs = [];
-		var cpuSegBox = el('div', 'mf-cpu-segs');
-		for (var ci = 0; ci < 6; ci++) {
-			var seg = el('span', 'mf-cpu-seg');
-			cpuSegs.push(seg);
-			cpuSegBox.appendChild(seg);
-		}
-		var cpuSpecEl = el('span', 'mf-note mf-hw-right', '');
-		var hwCpuRow = add(el('div', 'mf-hw-row mf-hw-metric-grid'), [
-			el('span', 'mf-hw-label', 'CPU'),
-			cpuPctEl,
-			cpuSegBox,
-			cpuSpecEl
-		]);
-
-		var memPctEl = el('strong', 'mf-hw-pct', '—');
-		var memBarFill = el('div', 'mf-bar-fill mf-bar-down');
-		var memDetailEl = el('span', 'mf-note mf-hw-right', '');
-		var hwMemRow = add(el('div', 'mf-hw-row mf-hw-metric-grid'), [
-			el('span', 'mf-hw-label', '内存'),
-			memPctEl,
-			add(el('div', 'mf-bar-track mf-hw-bar'), [memBarFill]),
-			memDetailEl
-		]);
-
-		var storagePctEl = el('strong', 'mf-hw-pct', '—');
-		var storageFill = el('div', 'mf-bar-fill mf-bar-down');
-		var storageValEl = el('span', 'mf-note mf-hw-right', '—');
-		var hwStorageRow = add(el('div', 'mf-hw-row mf-hw-metric-grid'), [
-			el('span', 'mf-hw-label', '存储'),
-			storagePctEl,
-			add(el('div', 'mf-bar-track mf-hw-bar'), [storageFill]),
-			storageValEl
-		]);
-
+		// Keep temperature layout preferences and network feature indicators
+		// inside the combined system monitoring card.
 		var tempGrid = el('div', 'mf-temp-grid');
 		var hwTempBlock = add(el('div', 'mf-hw-row mf-hw-temp-grid'), [
 			el('span', 'mf-hw-label', '温度'),
 			tempGrid
 		]);
-
 		var featuresWrap = el('div', 'mf-features-row');
-
-		add(hwCard, [
-			cardHeader('router', '路由器状态', ''),
-			hwCpuRow,
-			hwMemRow,
-			hwStorageRow,
-			hwTempBlock,
-			featuresWrap
-		]);
+		add(monitor.system, [add(el('div', 'mf-monitor-status-row'), [hwTempBlock, featuresWrap])]);
 
 		// Wireless Summary Card (auto falls back to Quick Links on wired/x86 routers)
 		var urls = api.urls || {};
@@ -2363,22 +2302,9 @@ function mount(root, api) {
 		quickGrid.children[2].href = urls.syslog || '/cgi-bin/luci/admin/status/syslog';
 		quickGrid.children[3].href = urls.software || '/cgi-bin/luci/admin/system/package-manager';
 		add(quickCard, [cardHeader('devices', '常用入口', ''), quickGrid]);
-		quickCard.style.display = 'none';
+		quickCard.style.display = '';
 
-		var rightBottomCol = add(el('div', 'mf-col-right-bottom'), [
-			hwCard,
-			wifiCard,
-			quickCard
-		]);
-
-		var rowMid = add(el('div', 'mf-row-mid'), [
-			trafficCard,
-			internetCard
-		]);
-		var rowBottom = add(el('div', 'mf-row-bottom is-aligned'), [
-			devicesCard,
-			rightBottomCol
-		]);
+		var topology = vantageTopology.create();
 
 		var infoCard = systemInfo.create({ el: el, add: add, icon: icon, cardHeader: cardHeader }, L.url('admin', 'status', 'overview'));
 		var diskCard = diskInfo.create({ el: el, add: add, icon: icon, cardHeader: cardHeader }, {
@@ -2389,7 +2315,13 @@ function mount(root, api) {
 			raid: L.url('admin', 'nas', 'raid')
 		});
 		var services = serviceCards.create({ el: el, add: add, icon: icon, cardHeader: cardHeader });
-		add(root, [top, statusEl, errorEl, metrics, rowMid, rowBottom, portsCard, diskCard.element, services.element, infoCard.element]);
+		var networkRow = add(el('div', 'mf-dashboard-network-row'), [trafficCard, internetCard]);
+		var stack = add(el('div', 'mf-dashboard-stack'), [
+			networkRow, monitor.system, devicesCard, portsCard, diskCard.element,
+			wifiCard, quickCard, services.element, infoCard.element
+		]);
+		var layout = add(el('div', 'mf-dashboard-layout'), [stack]);
+		add(root, [top, statusEl, errorEl, metrics, topology.element, layout]);
 
 		var overlayHelpers = {
 			icon: icon,
@@ -2423,12 +2355,6 @@ function mount(root, api) {
 			statusDevText: statusDevText,
 			statusUptimeText: statusUptimeText,
 			errorEl: errorEl,
-			downNum: downCard.numEl,
-			downUnit: downCard.unitEl,
-			downNote: downCard.noteEl,
-			upNum: upCard.numEl,
-			upUnit: upCard.unitEl,
-			upNote: upCard.noteEl,
 			connNum: connNumEl,
 			connMax: connMaxEl,
 			connFill: connFill,
@@ -2480,20 +2406,11 @@ function mount(root, api) {
 			offloadNoticeEl: offloadNoticeEl,
 			offloadNoticeText: offloadNoticeText,
 			isOffloadDismissed: function() { return offloadDismissed; },
-			rowBottom: rowBottom,
-			hwCard: hwCard,
 			systemInfo: infoCard,
+			monitor: monitor,
+			topology: topology,
 			diskInfo: diskCard,
 			serviceCards: services,
-			cpuPctEl: cpuPctEl,
-			cpuSegs: cpuSegs,
-			cpuSpecEl: cpuSpecEl,
-			memPctEl: memPctEl,
-			memBarFill: memBarFill,
-			memDetailEl: memDetailEl,
-			storagePctEl: storagePctEl,
-			storageValEl: storageValEl,
-			storageFill: storageFill,
 			tempGrid: tempGrid,
 			featuresWrap: featuresWrap,
 			wifiCard: wifiCard,
@@ -2688,8 +2605,6 @@ function mount(root, api) {
 			ui.toggleMoreBtn.style.display = 'none';
 		}
 
-		if (ui.rowBottom)
-			ui.rowBottom.classList.toggle('is-aligned', !showAllDevices);
 
 		if (deviceDrawer)
 			deviceDrawer.sync(allDeviceList);
@@ -2763,7 +2678,7 @@ function mount(root, api) {
 			return;
 		}
 		ui.wifiCard.style.display = '';
-		ui.quickCard.style.display = 'none';
+		ui.quickCard.style.display = '';
 		var rows = list.map(function(r) {
 			var is6g = r.band === '6 GHz';
 			var is5g = r.band === '5 GHz';
@@ -2893,6 +2808,7 @@ function mount(root, api) {
 			? (activeWan && activeWan.nat)
 			: ((activeWan && activeWan.nat !== undefined) ? activeWan.nat : s.nat);
 		var uplink = core.uplink(activeWan || s.wan);
+		ui.monitor.update(s, rates, samples, activeWan);
 
 		ui.statusEl.classList.toggle('is-down', wanSummary.state === 'down');
 		ui.statusEl.classList.toggle('is-warn', wanSummary.state === 'partial');
@@ -2920,47 +2836,6 @@ function mount(root, api) {
 			ui.errorEl.style.display = '';
 		} else {
 			ui.errorEl.style.display = 'none';
-		}
-
-		// KPI: Download & Upload with separated numeric/unit typography
-		var downP = core.rateParts(rates.rx);
-		setText(ui.downNum, downP.num);
-		setText(ui.downUnit, downP.unit);
-
-		var upP = core.rateParts(rates.tx);
-		setText(ui.upNum, upP.num);
-		setText(ui.upUnit, upP.unit);
-
-		if (!isMultiWan) {
-			ui.downNote.className = 'mf-note';
-			ui.upNote.className = 'mf-note';
-			setText(ui.downNote, uplink.rxNote);
-			setText(ui.upNote, uplink.txNote);
-			ui.downNote.removeAttribute('title');
-			ui.upNote.removeAttribute('title');
-		} else {
-			var downParts = [];
-			var upParts = [];
-			var hasPerWanRate = false;
-			wanSummary.list.forEach(function(w) {
-				var lbl = w.label || w.name;
-				if (!w.up) {
-					downParts.push(lbl + ' 离线');
-					upParts.push(lbl + ' 离线');
-				} else if (w.rate && w.rate.rx != null) {
-					hasPerWanRate = true;
-					downParts.push(lbl + ' ' + core.rate(w.rate.rx));
-					upParts.push(lbl + ' ' + core.rate(w.rate.tx));
-				}
-			});
-			ui.downNote.className = 'mf-note mf-kpi-note-multi';
-			ui.upNote.className = 'mf-note mf-kpi-note-multi';
-			var downNoteText = hasPerWanRate ? downParts.join(' · ') : '多 WAN 聚合接收速率';
-			var upNoteText = hasPerWanRate ? upParts.join(' · ') : '多 WAN 聚合发送速率';
-			setText(ui.downNote, downNoteText);
-			setText(ui.upNote, upNoteText);
-			ui.downNote.title = downNoteText;
-			ui.upNote.title = upNoteText;
 		}
 
 		// KPI: Connections with progress bar
@@ -3247,68 +3122,6 @@ function mount(root, api) {
 			ui.offloadNoticeEl.style.display = 'none';
 		}
 
-		// Router hardware status
-		var prev = s._previous || null;
-		var cpuVal = core.cpu(s.cpu, prev && prev.cpu);
-		if (cpuVal == null && s.cpu_percent != null)
-			cpuVal = s.cpu_percent;
-		setText(ui.cpuPctEl, cpuVal == null ? '—' : cpuVal.toFixed(0) + '%');
-		var activeSegs = cpuVal == null ? 0 : Math.max(cpuVal > 0 ? 1 : 0, Math.round((cpuVal / 100) * ui.cpuSegs.length));
-		var cpuTone = cpuVal >= 80 ? 'danger' : (cpuVal >= 60 ? 'warn' : 'down');
-		ui.cpuSegs.forEach(function(seg, idx) {
-			seg.className = 'mf-cpu-seg' + (idx < activeSegs ? (' is-on tone-' + cpuTone) : '');
-		});
-		var cpuSpecParts = [];
-		if (s.cpu_cores) cpuSpecParts.push(s.cpu_cores + ' 核');
-		if (s.cpu_freq_mhz) {
-			cpuSpecParts.push(s.cpu_freq_mhz >= 1000
-				? (s.cpu_freq_mhz / 1000).toFixed(1) + ' GHz'
-				: s.cpu_freq_mhz + ' MHz');
-		}
-		setText(ui.cpuSpecEl, cpuSpecParts.join(' · ') || '—');
-
-		function formatUsedTotal(used, total) {
-			if (used == null || total == null)
-				return '—';
-			var uStr = core.bytes(used);
-			var tStr = core.bytes(total);
-			var um = /^([0-9.]+)\s*(\S+)$/.exec(uStr);
-			var tm = /^([0-9.]+)\s*(\S+)$/.exec(tStr);
-			if (um && tm && um[2] === tm[2])
-				return um[1] + ' / ' + tm[1] + ' ' + tm[2];
-			return uStr + ' / ' + tStr;
-		}
-
-		var memory = s.memory || {};
-		var memAvail = memory.available == null ? memory.free : memory.available;
-		var memUsedBytes = memory.total && memAvail != null ? Math.max(0, memory.total - memAvail) : null;
-		var memPct = (memory.total && memUsedBytes != null) ? (memUsedBytes / memory.total) * 100 : null;
-		setText(ui.memPctEl, memPct == null ? '—' : memPct.toFixed(0) + '%');
-		ui.memBarFill.style.width = memPct == null ? '0%' : Math.min(100, memPct).toFixed(1) + '%';
-		ui.memBarFill.className = 'mf-bar-fill ' + (memPct >= 85 ? 'mf-bar-danger' : (memPct >= 70 ? 'mf-bar-warn' : 'mf-bar-down'));
-		setText(ui.memDetailEl, formatUsedTotal(memUsedBytes, memory.total));
-		if (memUsedBytes != null && memory.total)
-			ui.memDetailEl.title = '已用 ' + core.bytes(memUsedBytes) + ' · 可用 ' + core.bytes(memAvail) + ' · 总计 ' + core.bytes(memory.total);
-
-		var storage = s.storage;
-		var availBytes = storage ? storage.bavail * storage.frsize : null;
-		var totalBytes = (storage && storage.btotal) ? storage.btotal * storage.frsize : null;
-		var usedStorageBytes = (totalBytes != null && availBytes != null) ? Math.max(0, totalBytes - availBytes) : null;
-		var storageLow = availBytes != null && availBytes < 2 * 1048576;
-		var usedStoragePct = (totalBytes && usedStorageBytes != null)
-			? Math.min(100, Math.max(2, (usedStorageBytes / totalBytes) * 100))
-			: null;
-		setText(ui.storagePctEl, usedStoragePct != null ? usedStoragePct.toFixed(0) + '%' : '—');
-		ui.storageFill.style.width = usedStoragePct != null ? usedStoragePct.toFixed(1) + '%' : '0%';
-		ui.storageFill.className = 'mf-bar-fill ' + (storageLow ? 'mf-bar-danger' : (usedStoragePct >= 80 ? 'mf-bar-warn' : 'mf-bar-down'));
-		var storageText = (usedStorageBytes != null && totalBytes)
-			? (formatUsedTotal(usedStorageBytes, totalBytes) + (storageLow ? ' (空间不足)' : ''))
-			: (availBytes != null ? ('剩余 ' + core.bytes(availBytes)) : '—');
-		setText(ui.storageValEl, storageText);
-		ui.storageValEl.className = 'mf-note mf-hw-right' + (storageLow ? ' is-warn' : '');
-		if (usedStorageBytes != null && totalBytes)
-			ui.storageValEl.title = '已用 ' + core.bytes(usedStorageBytes) + ' · 剩余 ' + core.bytes(availBytes) + ' · 总计 ' + core.bytes(totalBytes);
-
 		// Temperature display: 'grid' (default classic 2-col) or 'stack' (B-mode aligned with CPU/Mem/Storage)
 		var tempLayout = (s.settings && s.settings.temp_layout === 'stack') ? 'stack' : 'grid';
 		var temps = s.temperatures || { cpu: s.temperature, wifi: null, wifi_details: [] };
@@ -3347,7 +3160,7 @@ function mount(root, api) {
 		}
 		if (!tempNodes.length)
 			tempNodes.push(el('span', 'mf-note', '此设备未提供温度'));
-		ui.hwCard.classList.toggle('is-temp-stack', tempLayout === 'stack');
+		ui.monitor.system.classList.toggle('is-temp-stack', tempLayout === 'stack');
 		ui.tempGrid.className = 'mf-temp-grid' + (tempLayout === 'stack' ? ' is-stack' : (tempNodes.length <= 1 ? ' is-single' : ''));
 		ui.tempGrid.replaceChildren.apply(ui.tempGrid, tempNodes);
 

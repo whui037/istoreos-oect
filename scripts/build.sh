@@ -40,7 +40,7 @@ if [[ "$phase" == all || "$phase" == prepare ]]; then
         echo 'Kconfig reported an error; refusing to continue with an incomplete configuration.' >&2
         exit 1
     fi
-    for opt in CONFIG_TARGET_rockchip_armv8_DEVICE_onething_oec CONFIG_TARGET_ROOTFS_SQUASHFS CONFIG_PACKAGE_quickstart CONFIG_PACKAGE_luci-app-quickstart CONFIG_PACKAGE_luci-app-store CONFIG_PACKAGE_dockerd CONFIG_PACKAGE_kmod-ata-ahci-dwc CONFIG_PACKAGE_luci-app-oect-led; do
+    for opt in CONFIG_TARGET_rockchip_armv8_DEVICE_onething_oec CONFIG_TARGET_ROOTFS_SQUASHFS CONFIG_PACKAGE_quickstart CONFIG_PACKAGE_luci-app-quickstart CONFIG_PACKAGE_luci-app-store CONFIG_PACKAGE_dockerd CONFIG_PACKAGE_kmod-ata-ahci-dwc CONFIG_PACKAGE_luci-app-oect-led CONFIG_PACKAGE_luci-app-maofan-oect; do
         grep -qx "$opt=y" .config || { echo "Required build option lost: $opt" >&2; exit 1; }
     done
     # The OEC/OECT RK3566 device tree has no HDMI receiver.
@@ -102,11 +102,21 @@ build_version=$(sed -n 's/^CONFIG_VERSION_CODE="\([0-9]\{10\}\)"$/\1/p' .config)
 [[ -n "$build_version" ]]
 grep -Eq "^DISTRIB_DESCRIPTION='iStoreOS [^ ]+ $build_version'$" "$out/openwrt_release"
 unsquashfs -cat "$rootfs" lib/apk/db/installed > "$build_dir/installed"
-for pkg in quickstart luci-app-quickstart luci-app-store dockerd luci-app-oect-led; do grep -qx "P:$pkg" "$build_dir/installed"; done
+for pkg in quickstart luci-app-quickstart luci-app-store dockerd luci-app-oect-led luci-app-maofan-oect; do grep -qx "P:$pkg" "$build_dir/installed"; done
 for file in usr/sbin/oect-led usr/sbin/oect-led-breathe usr/sbin/oect-led-disks etc/init.d/oect-led usr/share/luci/menu.d/luci-app-oect-led.json www/luci-static/resources/view/oect-led.js www/luci-static/resources/oect-led/status.js www/luci-static/resources/oect-led/status.css; do
     unsquashfs -cat "$rootfs" "$file" > "$build_dir/embedded-led"
     cmp "$project/package/luci-app-oect-led/files/$file" "$build_dir/embedded-led"
 done
+maofan_files="$project/package/luci-app-maofan-oect/files"
+while IFS= read -r -d '' file; do
+    relative=${file#"$maofan_files/"}
+    # STUN is compiled for this target by the OpenWrt toolchain.
+    [[ "$relative" == usr/libexec/maofan-stun ]] && continue
+    unsquashfs -cat "$rootfs" "$relative" > "$build_dir/embedded-maofan"
+    cmp "$file" "$build_dir/embedded-maofan"
+done < <(find "$maofan_files" -type f -print0)
+unsquashfs -cat "$rootfs" usr/libexec/maofan-stun > "$build_dir/embedded-maofan-stun"
+file "$build_dir/embedded-maofan-stun" | grep -E 'ELF 64-bit.*(ARM aarch64|ARM64|AArch64)'
 mcopy -i "$build_dir/verify/kernel.fat" ::rockchip.dtb "$build_dir/embedded.dtb"
 [[ $(fdtget -t s "$build_dir/embedded.dtb" / compatible) == 'onething,oec rockchip,rk3566' ]]
 [[ $(fdtget -t s "$build_dir/embedded.dtb" / model) == '网心云 OEC Turbo' ]]
@@ -127,5 +137,8 @@ done
 # Retain matching kmods for this custom kernel ABI, when emitted by the build.
 mkdir -p "$out/kernel-packages"
 find bin/targets/rockchip/armv8/packages -type f -name 'kmod-*.apk' -exec cp {} "$out/kernel-packages/" \; 2>/dev/null || true
+mkdir -p "$out/luci-packages"
+find bin/packages -type f -name 'luci-app-maofan-oect-*.apk' -exec cp {} "$out/luci-packages/" \;
+compgen -G "$out/luci-packages/luci-app-maofan-oect-*.apk" >/dev/null
 (cd "$out" && sha256sum -- *.img.gz > SHA256SUMS)
 echo "Build and static image validation complete: $out"

@@ -1,0 +1,31 @@
+.mf-system-info-card { margin-top: 16px; }
+.mf-system-info-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+.mf-system-info-field {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--mf-card-subtle);
+}
+.mf-system-info-label { margin-bottom: 2px; }
+.mf-system-info-label .mf-kpi-title { font-size: 12px; }
+.mf-system-info-value {
+    color: var(--mf-ink);
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.mf-system-info-detail { color: var(--mf-muted); font-size: 11px; line-height: 1.4; }
+@media (max-width: 900px) {
+    .mf-system-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+}
+@media (max-width: 360px) {
+    .mf-system-info-grid { grid-template-columns: minmax(0, 1fr); }
+}

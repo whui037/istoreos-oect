@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+uci -q set luci.themes.Maofan=/luci-static/maofan
+uci -q set luci.main.mediaurlbase=/luci-static/maofan
+uci commit luci
+uci -q set maofan.main.update_check=0
+uci commit maofan
+exit 0

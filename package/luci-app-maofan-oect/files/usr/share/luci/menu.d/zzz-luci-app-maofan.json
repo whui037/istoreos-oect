@@ -1,0 +1,28 @@
+{
+	"admin/maofan-dashboard": {
+		"title": "首页",
+		"order": 0,
+		"action": {
+			"type": "view",
+			"path": "maofan/overview"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-maofan"
+			]
+		}
+	},
+	"admin/status/quickstart/*": {
+		"title": "状态",
+		"order": 0,
+		"action": {
+			"type": "template",
+			"path": "maofan/quickstart"
+		},
+		"depends": {
+			"fs": {
+				"/usr/lib/lua/luci/view/quickstart/main.htm": "file"
+			}
+		}
+	}
+}

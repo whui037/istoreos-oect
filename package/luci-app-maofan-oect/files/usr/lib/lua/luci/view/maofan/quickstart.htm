@@ -1,0 +1,9 @@
+<%
+local i18n = require "luci.i18n"
+local lang = i18n.translate("quickstart_vue_lang")
+if lang == "quickstart_vue_lang" then lang = "en" end
+luci.template.render("quickstart/main", {
+    prefix = luci.dispatcher.build_url("admin", "status", "quickstart"),
+    lang = lang
+})
+%>

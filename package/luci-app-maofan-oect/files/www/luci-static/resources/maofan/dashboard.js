@@ -2,14 +2,13 @@
 'require baseclass';
 'require maofan.core as core';
 'require maofan.live-monitor as liveMonitor';
-'require maofan.vantage-topology as vantageTopology';
 'require maofan.overlays as overlays';
 'require maofan.system-info as systemInfo';
 'require maofan.disk-info as diskInfo';
 'require maofan.service-cards as serviceCards';
 
 var VERSION = '1.3.1';
-var LOCAL_PACKAGE = 'OECT r19';
+var LOCAL_PACKAGE = 'OECT r21';
 var SVG_NS = 'http://www.w3.org/2000/svg';
 var DEFAULT_VISIBLE_DEVICES = 6;
 
@@ -951,8 +950,6 @@ function mount(root, api) {
 			connModal.close();
 		if (deviceDrawer)
 			deviceDrawer.close();
-		if (ui && ui.topology)
-			ui.topology.destroy();
 		if (ui && ui.systemInfo)
 			ui.systemInfo.destroy();
 		if (ui && ui.diskInfo)
@@ -2304,8 +2301,6 @@ function mount(root, api) {
 		add(quickCard, [cardHeader('devices', '常用入口', ''), quickGrid]);
 		quickCard.style.display = '';
 
-		var topology = vantageTopology.create();
-
 		var infoCard = systemInfo.create({ el: el, add: add, icon: icon, cardHeader: cardHeader }, L.url('admin', 'status', 'overview'));
 		var diskCard = diskInfo.create({ el: el, add: add, icon: icon, cardHeader: cardHeader }, {
 			fileManager: L.url('admin', 'services', 'linkease', 'file') + '/',
@@ -2321,7 +2316,7 @@ function mount(root, api) {
 			wifiCard, quickCard, services.element, infoCard.element
 		]);
 		var layout = add(el('div', 'mf-dashboard-layout'), [stack]);
-		add(root, [top, statusEl, errorEl, metrics, topology.element, layout]);
+		add(root, [top, statusEl, errorEl, metrics, layout]);
 
 		var overlayHelpers = {
 			icon: icon,
@@ -2408,7 +2403,6 @@ function mount(root, api) {
 			isOffloadDismissed: function() { return offloadDismissed; },
 			systemInfo: infoCard,
 			monitor: monitor,
-			topology: topology,
 			diskInfo: diskCard,
 			serviceCards: services,
 			tempGrid: tempGrid,

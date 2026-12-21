@@ -65,10 +65,9 @@ return baseclass.extend({
 			return E([]);
 
 		var children = ui.menu.getChildren(tree);
-		// The Vantage dashboard redirects away when MaoFan is active.
 		if (!level && children.some(function(child) { return child.name === 'maofan-dashboard'; })) {
 			var dashboard = children.find(function(child) { return child.name === 'maofan-dashboard'; });
-			children = [dashboard].concat(children.filter(function(child) { return child.name !== 'dashboard' && child.name !== 'maofan-dashboard' && child.name !== 'quickstart'; }));
+			children = [dashboard].concat(children.filter(function(child) { return child.name !== 'maofan-dashboard' && child.name !== 'quickstart'; }));
 		}
 		if (children.length == 0 || level > 1)
 			return E([]);

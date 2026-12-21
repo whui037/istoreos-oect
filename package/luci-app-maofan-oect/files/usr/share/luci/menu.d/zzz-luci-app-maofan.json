@@ -34,24 +34,5 @@
 				}
 			}
 		}
-	},
-	"admin/maofan-vantage-topology": {
-		"action": {
-			"type": "template",
-			"path": "maofan/vantage-topology"
-		},
-		"depends": {
-			"acl": [
-				"luci-app-vantage"
-			],
-			"fs": {
-				"/www/luci-static/resources/view/vantage/overview.js": "file"
-			},
-			"uci": {
-				"luci": {
-					"main": { "mediaurlbase": "/luci-static/maofan" }
-				}
-			}
-		}
 	}
 }

@@ -5,7 +5,7 @@
 	#address-cells = <0x02>;
 	#size-cells = <0x02>;
 	compatible = "onething,oec", "rockchip,rk3566";
-	model = "Onething OEC";
+	model = "网心云 OEC Turbo";
 
 	aliases {
 		gpio0 = "/pinctrl/gpio@fdd60000";

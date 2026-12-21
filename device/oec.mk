@@ -17,8 +17,8 @@ endef
 
 define Device/onething_oec
   $(call Device/Legacy/rk3566,$(1))
-  DEVICE_VENDOR := Onething
-  DEVICE_MODEL := OEC / OEC-Turbo
+  DEVICE_VENDOR := 网心云
+  DEVICE_MODEL := OEC Turbo
   DEVICE_DTS := rk3568/rk3566-oec
   BOOT_SCRIPT := oec
   UBOOT_DEVICE_NAME :=

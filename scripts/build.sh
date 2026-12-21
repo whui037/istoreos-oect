@@ -32,6 +32,8 @@ if [[ "$phase" == all || "$phase" == prepare ]]; then
     fi
     # Start configuration from the original seed after feed scanning.
     cp "$project/config/oec.seed" .config
+    build_version=$(TZ=Asia/Shanghai date +%Y%m%d%H)
+    sed -i "s/^CONFIG_VERSION_CODE=.*/CONFIG_VERSION_CODE=\"$build_version\"/" .config
     mkdir -p logs
     make defconfig 2>&1 | tee logs/defconfig.log
     if grep -Eq 'recursive dependency detected|(^|:)error:' logs/defconfig.log; then
@@ -48,6 +50,7 @@ if [[ "$phase" == all || "$phase" == prepare ]]; then
     fi
     grep -qx 'CONFIG_TARGET_KERNEL_PARTSIZE=64' .config
     grep -qx 'CONFIG_TARGET_ROOTFS_PARTSIZE=256' .config
+    grep -qx "CONFIG_VERSION_CODE=\"$build_version\"" .config
     if [[ "$phase" == prepare ]]; then exit 0; fi
 else
     build_dir=$(cd "$build_dir" && pwd)
@@ -95,6 +98,9 @@ cmp "$project/device/platform.sh" "$build_dir/embedded-platform.sh"
 unsquashfs -cat "$rootfs" lib/functions/istoreos-boot.sh > "$build_dir/embedded-boot.sh"
 grep -q 'OVERLAY_PART=7' "$build_dir/embedded-boot.sh"
 unsquashfs -cat "$rootfs" etc/openwrt_release > "$out/openwrt_release"
+build_version=$(sed -n 's/^CONFIG_VERSION_CODE="\([0-9]\{10\}\)"$/\1/p' .config)
+[[ -n "$build_version" ]]
+grep -Eq "^DISTRIB_DESCRIPTION='iStoreOS [^ ]+ $build_version'$" "$out/openwrt_release"
 unsquashfs -cat "$rootfs" lib/apk/db/installed > "$build_dir/installed"
 for pkg in quickstart luci-app-quickstart luci-app-store dockerd luci-app-oect-led; do grep -qx "P:$pkg" "$build_dir/installed"; done
 for file in usr/sbin/oect-led usr/sbin/oect-led-breathe usr/sbin/oect-led-disks etc/init.d/oect-led usr/share/luci/menu.d/luci-app-oect-led.json www/luci-static/resources/view/oect-led.js www/luci-static/resources/oect-led/status.js www/luci-static/resources/oect-led/status.css; do
@@ -103,6 +109,7 @@ for file in usr/sbin/oect-led usr/sbin/oect-led-breathe usr/sbin/oect-led-disks 
 done
 mcopy -i "$build_dir/verify/kernel.fat" ::rockchip.dtb "$build_dir/embedded.dtb"
 [[ $(fdtget -t s "$build_dir/embedded.dtb" / compatible) == 'onething,oec rockchip,rk3566' ]]
+[[ $(fdtget -t s "$build_dir/embedded.dtb" / model) == '网心云 OEC Turbo' ]]
 mcopy -i "$build_dir/verify/kernel.fat" ::boot.scr "$build_dir/embedded-boot.scr"
 strings "$build_dir/embedded-boot.scr" | grep -F 'root=PARTUUID=' >/dev/null
 cp "$image" "$out/"

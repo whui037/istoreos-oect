@@ -18,6 +18,7 @@ install -m 644 "$project/device/platform.sh" "$platform"
 install -m 644 "$project/device/rk3566-oec.dts" target/linux/rockchip/dts/rk3568/rk3566-oec.dts
 install -m 644 "$project/device/oec.bootscript" target/linux/rockchip/image/legacy/oec.bootscript
 install -m 644 "$project/device/oec.mk" target/linux/rockchip/image/oec.mk
+install -m 644 "$project/device/oec-boot-prefix.img.gz" target/linux/rockchip/image/oec-boot-prefix.img.gz
 printf '\ninclude oec.mk\n' >> target/linux/rockchip/image/armv8.mk
 install -m 755 "$project/scripts/oec-image.py" scripts/oec-image.py
 install -m 644 "$project/config/feeds.conf" feeds.conf

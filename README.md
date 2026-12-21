@@ -2,7 +2,7 @@
 
 基于 [`istoreos/istoreos` 官方 25.12 分支](https://github.com/istoreos/istoreos/tree/istoreos-25.12) 构建网心云 OEC / OEC-Turbo（RK3566，设备标识 `onething,oec`）的专用固件。目标是保持原有 eMMC 分区和配置，并将后台升级修复直接编译进只读系统分区。
 
-**当前状态：开发候选版本。** 原作者 25.12.5 → 25.12.6 的保留配置升级已在实机成功验证；本项目重新编译的新固件尚未完成首次实机启动验证。构建产物仅用于现有 OEC/OECT iStoreOS 系统的保留配置升级，不是 MaskROM、Loader 或量产全刷镜像，不能用于空白设备、救砖或其他机型。为防止使用未修复的老升级脚本，第一轮迁移前确认当前设备已经安装已验证的 OEC 升级补丁，并先执行 `sysupgrade -T`。
+**当前状态：开发候选版本。** 原作者 25.12.5 → 25.12.6 的保留配置升级已在实机成功验证；本项目重新编译的新固件尚未完成首次实机启动验证。构建产物为同一个 `sysupgrade.img.gz` 镜像，包含原作者固件的完整引导区域、U-Boot 和环境，供 OEC/OECT 线刷及现有 iStoreOS 系统的保留配置升级使用。线刷应沿用原作者固件适用的刷机方式，解压为 IMG 后使用对应刷机工具，线刷会重置原有配置。首次线刷和实际启动仍需实机验证。第一轮保留配置迁移前确认当前设备已经安装已验证的 OEC 升级补丁，并先执行 `sysupgrade -T`。
 
 ## GitHub Actions
 
@@ -23,6 +23,7 @@
 | --- | --- |
 | `device/rk3566-oec.dts` | OEC 设备树，依据原作者公开固件内 DTB 反编译得到 |
 | `device/oec.mk` | Rockchip/armv8 新设备定义、内核与 FAT 镜像构建、sysupgrade 元数据 |
+| `device/oec-boot-prefix.img.gz` | 原作者公开固件的前 148 MiB 压缩副本，包含 GPT、引导程序和 U-Boot 环境 |
 | `device/oec.bootscript` | 原厂兼容 U-Boot 的启动脚本（沿用官方 RK3568 legacy 启动逻辑，与已验证的 OEC 25.12.6 一致） |
 | `device/platform.sh` | 在实机上验证过的保留配置升级脚本 |
 | `patches/01-oec-overlay.patch` | 将 OEC overlay 修改为 p7，避免默认 p3 被当成配置分区，并跳过 p1 的文件系统挂载 |
@@ -42,7 +43,7 @@
 | p6 | 434176 | 524288 | rootfs，256 MiB SquashFS | 更新 |
 | p7 | 958464 | 4194304 | userdata，2 GiB ext4 | 保留 |
 
-生成镜像含主要 GPT 表到 p7 起始标记，刻意省略引导程序和 p7 数据。升级脚本只向现有设备 p5、p6 写入相应分区，并验证布局和镜像长度等条件。现有 GPT、PARTUUID、p1–p4、p7 及独立 SATA 磁盘均不写入。这样补丁在本项目的 `/rom` 内，恢复出厂设置后仍然存在。
+生成镜像沿用原作者固件从 LBA 0 至 p5 起始之前的全部数据，包括主要 GPT、引导保留区、U-Boot 和环境；p5、p6 使用自行编译的内核及 rootfs，p7 起始保留原作者的恢复出厂标记。线刷使用这些引导数据启动系统。后台保留配置升级时，升级脚本只向现有设备 p5、p6 写入相应分区，并验证布局和镜像长度等条件。现有 GPT、PARTUUID、p1–p4、p7 及独立 SATA 磁盘均不写入。这样补丁在本项目的 `/rom` 内，恢复出厂设置后仍然存在。
 
 首次迁移需确保原配置和完整备份可用。构建成功仅表示通过静态检查，仍需在用户明确授权后做 `sysupgrade -T` 和首次实际升级，再核对系统版本、网络、存储、服务及恢复出厂行为。第三方软件尤其 kmod 需匹配当前内核 ABI。
 
@@ -70,5 +71,7 @@
 - [Armbian OEC 硬件适配参考](https://github.com/ophub/amlogic-s9xxx-armbian/pull/2736)
 
 原作者公开的 `istoreos-25.12.6-2026120415-oec-squashfs-sysupgrade.img.gz` SHA-256 为 `91881e9ff7fd6ee644e9ded1a0354880e977531cd0e3a3489ed165b12fa64e93`。该镜像的 OEC DTB 经反编译并重新编译后，SHA-256 完全相同（`fb9894ceaca3e5d411f9bac4e22f9baa1aaadf2ea9b6a0a45bc0a3f5edf6b029`）。设备树来自公开固件的静态内容，未使用实机个人配置。使用者应遵守上游各组件的许可。内置升级脚本 SHA-256 为 `6938707e5ba8510d56478ae3ad0a961d043d1e7d648209142df9090094d33cdd`。
+
+引导模板从同一公开镜像解压后提取前 155189248 字节（148 MiB），再以 gzip 压缩保存。解压后的 SHA-256 为 `e95049b07f0f7e8d9162cc9069a5e84a454dadb547ab078cca3d9ceb2f1638a2`，打包及产物校验均验证该哈希。该范围结束于 p5 起始位置，未包含原作者 rootfs 或 userdata。
 
 2026-12-19，当前 OECT 实机从 25.12.5-2026091117 / 6.12.94 保留配置升级至原作者 25.12.6-2026120415 / 6.12.112。SSH、Web、QuickStart、DNS 与 Docker 恢复，原分区 UUID 及 `/overlay` 保持，升级脚本也成功保留。该记录验证了升级机制；本项目自编译产物等待 CI 和实机验证。

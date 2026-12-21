@@ -16,11 +16,18 @@ var reasons = {
 };
 
 function lamp(color, effect, size) {
-	return E('span', {
+	var resolution = size === 'small' ? 18 : 64;
+	var canvas = E('canvas', {
 		class: 'oect-led-lamp ' + (size || '') + ' effect-' + (effect || 'steady'),
-		style: '--lamp-color:' + colors[color][1],
+		width: resolution,
+		height: resolution,
 		'aria-hidden': 'true'
 	});
+	// Keep the actual LED color independent of dark-mode stylesheet rewriting.
+	var context = canvas.getContext('2d');
+	context.fillStyle = colors[color][1];
+	context.fillRect(0, 0, resolution, resolution);
+	return canvas;
 }
 
 function effectLabel(color, effect) {

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Existing vendor U-Boot is required; this image is only for in-system upgrades.
+# Reference loader and U-Boot are included for USB flashing.
 define Build/oec-gpt
 	$(RM) $@.fat
 	mkfs.fat --invariant -n kernel -C $@.fat -S 512 65536
 	mcopy -o -i $@.fat $@.boot/boot.scr $@.boot/kernel.img $@.boot/rockchip.dtb $@.boot/rockchip0.dtb ::/
-	python3 $(TOPDIR)/scripts/oec-image.py pack --kernel $@.fat --rootfs $(IMAGE_ROOTFS) --output $@
+	python3 $(TOPDIR)/scripts/oec-image.py pack --kernel $@.fat --rootfs $(IMAGE_ROOTFS) --output $@ --boot-prefix $(TOPDIR)/target/linux/rockchip/image/oec-boot-prefix.img.gz
 	$(RM) $@.fat
 endef
 

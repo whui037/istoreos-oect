@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Build and validate the OEC GPT sysupgrade container, never a factory image."""
+"""Build and validate the OEC GPT image for USB flashing and sysupgrade."""
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
 import shutil
 import struct
 import tempfile
-import uuid
 import zlib
 
 SECTOR = 512
@@ -21,10 +21,11 @@ LAYOUT = {
     7: (958464, 4194304, "userdata"),
     128: (34, 16350, ""),
 }
-LINUX_GUID = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
-BIOS_GUID = uuid.UUID("21686148-6449-6e6f-744e-656564454649")
 LAST_LBA = 5152800
 RAW_LENGTH = (LAYOUT[7][0] + 1) * SECTOR
+BOOT_PREFIX_LENGTH = LAYOUT[5][0] * SECTOR
+BOOT_PREFIX_SHA256 = "e95049b07f0f7e8d9162cc9069a5e84a454dadb547ab078cca3d9ceb2f1638a2"
+RESET_MARKER = b"RESET000\n"
 HEADER = struct.Struct("<8sIIIIQQQQ16sQIII")
 
 
@@ -38,46 +39,36 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def make_gpt(disk_id):
-    table = bytearray(128 * 128)
-    for number, (start, length, name) in LAYOUT.items():
-        position = (number - 1) * 128
-        type_id = BIOS_GUID if number == 128 else LINUX_GUID
-        partition_id = uuid.UUID(int=disk_id.int | number)
-        struct.pack_into("<16s16sQQQ", table, position, type_id.bytes_le,
-                         partition_id.bytes_le, start, start + length - 1,
-                         4 if number == 1 else 0)
-        encoded = name.encode("utf-16-le")
-        table[position + 56:position + 56 + len(encoded)] = encoded
-
-    mbr = bytearray(SECTOR)
-    struct.pack_into("<B3sB3sII", mbr, 446, 0, b"\x00\x02\x00", 0xee,
-                     b"\xff\xff\xff", 1, LAST_LBA)
-    mbr[510:512] = b"\x55\xaa"
-    header = bytearray(SECTOR)
-    HEADER.pack_into(header, 0, b"EFI PART", 0x10000, HEADER.size, 0, 0,
-                     1, LAST_LBA, 34, LAYOUT[7][0] + LAYOUT[7][1] - 1,
-                     disk_id.bytes_le, 2, 128, 128, zlib.crc32(table))
-    struct.pack_into("<I", header, 16, zlib.crc32(header[:HEADER.size]))
-    return mbr + header + table
+def validate_boot_prefix(source, destination=None):
+    checksum = hashlib.sha256()
+    remaining = BOOT_PREFIX_LENGTH
+    while remaining:
+        block = source.read(min(remaining, 1024 * 1024))
+        require(block, "truncated OEC boot prefix")
+        checksum.update(block)
+        if destination is not None:
+            destination.write(block)
+        remaining -= len(block)
+    require(checksum.hexdigest() == BOOT_PREFIX_SHA256, "OEC boot prefix SHA-256 mismatch")
 
 
-def pack(kernel, rootfs, output):
+def pack(kernel, rootfs, output, boot_prefix):
     require(kernel.stat().st_size == LAYOUT[5][1] * SECTOR, "kernel FAT must be exactly 64 MiB")
     require(0 < rootfs.stat().st_size <= LAYOUT[6][1] * SECTOR,
             "SquashFS exceeds the 256 MiB rootfs partition")
     with rootfs.open("rb") as stream:
         require(stream.read(4) == b"hsqs", "rootfs is not SquashFS")
-    disk_id = uuid.UUID(int=uuid.uuid5(uuid.NAMESPACE_URL, digest(kernel) + digest(rootfs)).int & ~255)
     with output.open("wb") as stream:
-        stream.write(make_gpt(disk_id))
-        # The reserved regions contain no bootloader. Only p5/p6 are upgrade payloads.
+        # Preserve the reference GPT, loader, U-Boot and environment together.
+        with gzip.open(boot_prefix, "rb") as source:
+            validate_boot_prefix(source, stream)
+            require(not source.read(1), "unexpected data after OEC boot prefix")
         for number, payload in ((5, kernel), (6, rootfs)):
             stream.seek(LAYOUT[number][0] * SECTOR)
             with payload.open("rb") as source:
                 shutil.copyfileobj(source, stream)
         stream.seek(LAYOUT[7][0] * SECTOR)
-        stream.write(b"RESET000")
+        stream.write(RESET_MARKER)
         stream.truncate(RAW_LENGTH)
     verify_raw(output)
 
@@ -105,14 +96,16 @@ def verify_raw(image):
             actual[index + 1] = (start, last_sector - start + 1, name)
         require(actual == LAYOUT, f"unexpected partition layout: {actual}")
         require(image.stat().st_size == RAW_LENGTH, "incorrect sysupgrade container length")
+        stream.seek(0)
+        validate_boot_prefix(stream)
         stream.seek(LAYOUT[5][0] * SECTOR)
         boot_sector = stream.read(SECTOR)
         require(boot_sector[510:512] == b"\x55\xaa" and boot_sector[54:62] == b"FAT16   ", "p5 is not FAT16")
         stream.seek(LAYOUT[6][0] * SECTOR)
         require(stream.read(4) == b"hsqs", "p6 is not SquashFS")
         stream.seek(LAYOUT[7][0] * SECTOR)
-        require(stream.read(8) == b"RESET000", "missing p7 marker")
-    print("GPT CRCs, layout, p5 FAT16, p6 SquashFS and p7 marker verified")
+        require(stream.read(len(RESET_MARKER)) == RESET_MARKER, "missing p7 marker")
+    print("GPT CRCs, reference boot prefix, p5 FAT16, p6 SquashFS and p7 marker verified")
 
 
 def verify_compressed(image, extract):
@@ -156,14 +149,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     build = commands.add_parser("pack")
-    for name in ("kernel", "rootfs", "output"):
+    for name in ("kernel", "rootfs", "output", "boot-prefix"):
         build.add_argument(f"--{name}", required=True, type=Path)
     verify = commands.add_parser("verify")
     verify.add_argument("image", type=Path)
     verify.add_argument("--extract", type=Path)
     args = parser.parse_args()
     if args.command == "pack":
-        pack(args.kernel, args.rootfs, args.output)
+        pack(args.kernel, args.rootfs, args.output, args.boot_prefix)
     else:
         verify_compressed(args.image, args.extract)
 

@@ -44,7 +44,7 @@ return view.extend({
 					});
 				});
 				return E('div', {class:'cbi-section oect-led-grid'}, [
-					E('link', {rel:'stylesheet', href:L.resource('oect-led/status.css') + '?v=7'}),
+					E('link', {rel:'stylesheet', href:L.resource('oect-led/status.css') + '?v=8'}),
 					settings,
 					ledStatus.render()
 				]);

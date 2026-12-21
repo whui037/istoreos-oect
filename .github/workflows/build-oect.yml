@@ -7,17 +7,6 @@ on:
         type: string
         required: false
         default: ''
-  push:
-    branches: [main]
-    paths:
-      - 'device/**'
-      - 'patches/**'
-      - 'scripts/**'
-      - 'config/**'
-      - 'package/**'
-      - '.github/workflows/build-oect.yml'
-  schedule:
-    - cron: '15 3 * * 1'
 
 permissions:
   contents: read
@@ -57,11 +46,8 @@ jobs:
         id: source
         env:
           DISPATCH_REF: ${{ inputs.upstream_ref }}
-          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [[ "$EVENT_NAME" == schedule ]]; then
-            export OEC_UPSTREAM_REF=istoreos-25.12
-          elif [[ -n "$DISPATCH_REF" ]]; then
+          if [[ -n "$DISPATCH_REF" ]]; then
             export OEC_UPSTREAM_REF="$DISPATCH_REF"
           fi
           ./scripts/build.sh prepare

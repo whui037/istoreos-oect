@@ -1,7 +1,9 @@
 #!/bin/sh
 set -e
 uci -q set luci.themes.Maofan=/luci-static/maofan
-uci -q set luci.main.mediaurlbase=/luci-static/maofan
+if [ "${1:-}" = "--activate" ]; then
+	uci -q set luci.main.mediaurlbase=/luci-static/maofan
+fi
 uci commit luci
 uci -q set maofan.main.update_check=0
 uci commit maofan

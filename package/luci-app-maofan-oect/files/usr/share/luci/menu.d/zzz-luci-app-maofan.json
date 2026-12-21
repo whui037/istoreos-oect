@@ -9,7 +9,12 @@
 		"depends": {
 			"acl": [
 				"luci-app-maofan"
-			]
+			],
+			"uci": {
+				"luci": {
+					"main": { "mediaurlbase": "/luci-static/maofan" }
+				}
+			}
 		}
 	},
 	"admin/status/quickstart/*": {
@@ -22,6 +27,11 @@
 		"depends": {
 			"fs": {
 				"/usr/lib/lua/luci/view/quickstart/main.htm": "file"
+			},
+			"uci": {
+				"luci": {
+					"main": { "mediaurlbase": "/luci-static/maofan" }
+				}
 			}
 		}
 	},
@@ -36,6 +46,11 @@
 			],
 			"fs": {
 				"/www/luci-static/resources/view/vantage/overview.js": "file"
+			},
+			"uci": {
+				"luci": {
+					"main": { "mediaurlbase": "/luci-static/maofan" }
+				}
 			}
 		}
 	}

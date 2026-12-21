@@ -9,7 +9,7 @@
 'require maofan.service-cards as serviceCards';
 
 var VERSION = '1.3.1';
-var LOCAL_PACKAGE = 'OECT r16';
+var LOCAL_PACKAGE = 'OECT r19';
 var SVG_NS = 'http://www.w3.org/2000/svg';
 var DEFAULT_VISIBLE_DEVICES = 6;
 

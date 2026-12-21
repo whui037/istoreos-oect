@@ -35,7 +35,7 @@ python3 package/luci-app-maofan-oect/build.py
 package/luci-app-maofan-oect/deploy.sh -i ~/.ssh/istoreos-codex-ed25519 root@192.168.1.128
 ```
 
-部署脚本通过 SSH 上传本地 APK，调用设备的 APK 包管理器校验和安装，再确认包及 RPC 接口。脚本可用于首次安装和后续版本升级。现有 MaoFan UCI 设置会在升级中保留，主题和默认首页由插件安装状态管理。
+部署脚本通过 SSH 上传本地 APK，调用设备的 APK 包管理器校验和安装，再确认包及 RPC 接口。脚本可用于首次安装和后续版本升级。现有 MaoFan UCI 设置及当前选中的 LuCI 主题会在升级中保留，MaoFan 首页仅在选中 MaoFan 主题时启用。
 
 后续修改先编辑本地 `files/`，递增 Makefile 中的 `PKG_RELEASE`（同时更新首页和页脚显示的 OECT 版本），然后重新打包、部署和验证。不要直接替换实机的 JS、CSS 或 Lua 文件。
 

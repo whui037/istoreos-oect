@@ -1,3 +1,3 @@
 #!/bin/sh
-/usr/libexec/maofan-install || exit 1
+/usr/libexec/maofan-install --activate || exit 1
 /etc/init.d/maofan-collector enable

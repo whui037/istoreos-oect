@@ -11,22 +11,29 @@ publish_status() {
 	mv -f "$status_file.new" "$status_file"
 }
 
+stop_breath() {
+	if [ -n "$breath_pid" ]; then
+		kill "$breath_pid" 2>/dev/null
+		wait "$breath_pid" 2>/dev/null
+		breath_pid=
+		breath_color=
+	fi
+}
+
 show_status() {
 	if [ "$2" = breathe ]; then
-		set_color off
-		publish_status "$1" breathe "$3"
-		/usr/sbin/oect-led-breathe "$1" &
-		breath_pid=$!
-		if wait "$breath_pid"; then
-			breath_pid=
-			loop_delay=0
-			return
+		if [ "$breath_color" != "$1" ] || ! kill -0 "$breath_pid" 2>/dev/null; then
+			stop_breath
+			set_color off
+			/usr/sbin/oect-led-breathe "$1" &
+			breath_pid=$!
+			breath_color=$1
 		fi
-		breath_pid=
-		set_color off
-		publish_status off off error
+		publish_status "$1" breathe "$3"
+		loop_delay=4
 		return
 	fi
+	stop_breath
 	set_color "$1"
 	publish_status "$1" "$2" "$3"
 }
@@ -169,7 +176,8 @@ next_disk_check=0
 disk=0
 network_failures=0
 breath_pid=
-trap '[ -z "$breath_pid" ] || { kill "$breath_pid" 2>/dev/null; wait "$breath_pid" 2>/dev/null; }; set_color green; rm -f "$status_file" "$status_file.new"; exit 0' TERM INT
+breath_color=
+trap 'stop_breath; set_color green; rm -f "$status_file" "$status_file.new"; exit 0' TERM INT
 while :; do
 	loop_delay=2
 	if [ "$mode" = off ]; then
@@ -182,5 +190,5 @@ while :; do
 	else
 		show_status "$color" "$manual_effect" manual
 	fi
-	[ "$loop_delay" = 0 ] || sleep "$loop_delay"
+	sleep "$loop_delay"
 done

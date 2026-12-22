@@ -22,17 +22,18 @@ local function sleep_ns(ns)
 	if ns > 0 then nixio.nanosleep(0, ns) end
 end
 
--- GPIO LEDs expose only 0/1. Vary duty cycle at 125 Hz over one four-second breath.
+-- GPIO LEDs expose only 0/1. Repeat the four-second breath continuously at 125 Hz.
 local period = 8000000
 local frames = 500
-for frame = 0, frames - 1 do
-	local level = (1 - math.cos(2 * math.pi * frame / frames)) / 2
-	local on = math.floor(period * level ^ 2)
-	if on >= 200000 then
+local min_duty = 0.04
+while true do
+	for frame = 0, frames - 1 do
+		local level = (1 - math.cos(2 * math.pi * frame / frames)) / 2
+		-- Keep the LED dimly lit at the bottom of each breath.
+		local on = math.floor(period * (min_duty + (1 - min_duty) * level ^ 2))
 		output("1\n")
 		sleep_ns(on)
+		output("0\n")
+		sleep_ns(period - on)
 	end
-	output("0\n")
-	sleep_ns(period - on)
 end
-for _, fd in ipairs(active) do fd:close() end

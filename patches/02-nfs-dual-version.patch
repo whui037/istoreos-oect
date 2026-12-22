@@ -1,0 +1,138 @@
+--- a/net/nfs-kernel-server/Makefile
++++ b/net/nfs-kernel-server/Makefile
+@@ -8,7 +8,7 @@
+ 
+ PKG_NAME:=nfs-kernel-server
+ PKG_VERSION:=2.8.4
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+ PKG_HASH:=11c4cc598a434d7d340bad3e072a373ba1dcc2c49f855d44b202222b78ecdbf5
+ 
+ PKG_SOURCE:=nfs-utils-$(PKG_VERSION).tar.xz
+@@ -46,15 +46,15 @@
+ 
+ define Package/nfs-kernel-server
+ 	$(call Package/nfs-kernel-server/Default)
+-	TITLE:=Kernel NFS server (NFSv3)
+-	DEPENDS+= +kmod-fs-nfsd +kmod-fs-nfs +rpcbind
++	TITLE:=Kernel NFS server (NFSv3 and NFSv4.x)
++	DEPENDS+= +kmod-fs-nfsd +kmod-fs-nfs +rpcbind +kmod-fs-nfs-v4 +libkeyutils +libdevmapper +libevent2-core +libreadline
+ 	VARIANT:=v3
+ 	USERID:=nfs:nfs
+ 	CONFLICTS:=nfs-kernel-server-v4
+ endef
+ 
+ define Package/nfs-kernel-server/description
+-Kernel NFS server with NFSv3 support
++Kernel NFS server with NFSv3 and NFSv4.x support
+ endef
+ 
+ define Package/nfs-kernel-server-v4
+@@ -72,14 +72,14 @@
+ 
+ define Package/nfs-utils
+ 	$(call Package/nfs-utils/Default)
+-	TITLE:=NFS mount and umount utils (NFSv3)
+-	DEPENDS:=+libtirpc
++	TITLE:=NFS mount and umount utils (NFSv3 and NFSv4.x)
++	DEPENDS:=+libtirpc +libkeyutils +libdevmapper
+ 	CONFLICTS:=nfs-utils-v4
+ 	VARIANT:=v3
+ endef
+ 
+ define Package/nfs-utils/description
+-Mount/umount utilities for NFSv3
++Mount/umount utilities for NFSv3 and NFSv4.x
+ endef
+ 
+ define Package/nfs-utils-v4
+@@ -127,16 +127,7 @@
+ 	CONFIGURE_ARGS += --disable-ipv6
+ endif
+ 
+-ifeq ($(BUILD_VARIANT),v3)
+-	CONFIGURE_ARGS += \
+-	--disable-nfsdcld \
+-	--disable-nfsv4server \
+-	--disable-nfsv4 \
+-	--disable-nfsv41 \
+-	--disable-nfsv42
+-endif
+-
+-ifeq ($(BUILD_VARIANT),v4)
++ifneq ($(filter v3 v4,$(BUILD_VARIANT)),)
+ 	CONFIGURE_ARGS += \
+ 	--enable-nfsdcld \
+ 	--enable-nfsv4server \
+@@ -228,6 +219,7 @@
+ 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/utils/statd/statd $(1)/usr/sbin/rpc.statd
+ 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/utils/nfsd/nfsd $(1)/usr/sbin/rpc.nfsd
+ 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/utils/mountd/mountd $(1)/usr/sbin/rpc.mountd
++	$(INSTALL_BIN) $(PKG_BUILD_DIR)/utils/nfsdcld/nfsdcld $(1)/usr/sbin/
+ 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/utils/exportfs/exportfs $(1)/usr/sbin/
+ endef
+ 
+@@ -249,7 +241,7 @@
+ define Package/nfs-utils/install
+ 	$(INSTALL_DIR) $(1)/sbin
+ 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/sbin/mount.nfs $(1)/sbin/
+-	(cd $(1)/sbin; ln -sf mount.nfs umount.nfs)
++	(cd $(1)/sbin; ln -sf mount.nfs mount.nfs4; ln -sf mount.nfs umount.nfs; ln -sf mount.nfs umount.nfs4)
+ endef
+ 
+ define Package/nfs-utils-v4/install
+--- a/net/nfs-kernel-server/files/nfsd.v3.init
++++ b/net/nfs-kernel-server/files/nfsd.v3.init
+@@ -1,5 +1,5 @@
+ #!/bin/sh /etc/rc.common
+-# NFSV3 init script for OpenWrt
++# NFSv3 and NFSv4 init script for OpenWrt
+ # Copyright (C) 2025 OpenWrt.org
+ 
+ START=99
+@@ -8,15 +8,19 @@
+ 
+ CONFIG_FILE="/etc/config/nfsd"
+ NFS_D=/var/lib/nfs
+-RECOVERY_D=$NFS_D/v4recovery
++RPC_PIPEFS_D=$NFS_D/rpc_pipefs
++RECOVERY_D=/etc/nfsdcld
+ LOCK_D=/var/lib/nfs/sm
+ VAR_NFS=/var/lib/nfs
+ 
+ start_service() {
+-	logger -t "nfsd" -p notice "Starting the NFSV3 daemon"
++	logger -t "nfsd" -p notice "Starting NFSv3 and NFSv4 daemons"
+ 	grep -q /proc/fs/nfsd /proc/mounts || \
+ 		mount -t nfsd nfsd /proc/fs/nfsd
+-	mkdir -p "$NFS_D" "$RECOVERY_D" "$LOCK_D" "$VAR_NFS"
++	mkdir -p "$NFS_D" "$RPC_PIPEFS_D" "$LOCK_D" "$VAR_NFS" || return 1
++	mkdir -p "$RECOVERY_D" && chmod 700 "$RECOVERY_D" || return 1
++	grep -q " $RPC_PIPEFS_D " /proc/mounts || \
++		mount -t rpc_pipefs sunrpc "$RPC_PIPEFS_D" || return 1
+ 	chown nfs:nfs "$VAR_NFS"
+ 	touch "$NFS_D/rmtab"
+ 
+@@ -27,10 +31,21 @@
+ 	procd_close_instance
+ 
+ 	/usr/sbin/exportfs -r
+-	/usr/sbin/rpc.nfsd --grace-time 10
++
++	# Start tracking before the kernel NFS server begins its recovery grace period.
++	procd_open_instance nfsdcld
++	procd_set_param command /usr/sbin/nfsdcld -F -p "$RPC_PIPEFS_D" -s "$RECOVERY_D"
++	procd_set_param stderr 1
++	procd_set_param respawn
++	procd_close_instance
+ 
+ 	procd_open_instance
+ 	procd_set_param command /usr/sbin/rpc.mountd -p 32780 -F
++	procd_close_instance
++
++	# Retain the default NFSv4 grace period for client lock reclamation.
++	procd_open_instance nfsd
++	procd_set_param command /usr/sbin/rpc.nfsd -V 3 -V 4 -V 4.1 -V 4.2
+ 	procd_close_instance
+ }
+ 

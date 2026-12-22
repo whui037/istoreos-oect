@@ -4,7 +4,6 @@ set -euo pipefail
 project=$(cd -- "$(dirname -- "$0")/.." && pwd)
 # shellcheck source=../config/upstream.env
 source "$project/config/upstream.env"
-ref=${OEC_UPSTREAM_REF:-$UPSTREAM_REF}
 build_dir=${OEC_BUILD_DIR:-$project/.build}
 jobs=${OEC_JOBS:-$(nproc)}
 phase=${1:-all}
@@ -19,11 +18,12 @@ if [[ "$phase" == all || "$phase" == prepare ]]; then
     src="$build_dir/istoreos"
     git init -q "$src"
     git -C "$src" remote add origin "$UPSTREAM_URL"
-    git -C "$src" fetch --depth=1 origin "$ref"
-    git -C "$src" checkout --detach FETCH_HEAD
+    python3 "$project/scripts/upstream.py" "$src" "${OEC_UPSTREAM_REF:-}"
     "$project/scripts/prepare-source.sh" "$src"
     cd "$src"
     ./scripts/feeds update -a
+    git -C feeds/packages apply --check "$project/patches/02-nfs-dual-version.patch"
+    git -C feeds/packages apply "$project/patches/02-nfs-dual-version.patch"
     ./scripts/feeds install -a
     # WeeChat is not selected in this firmware. Its upstream LuCI metadata
     # currently generates a recursive Kconfig dependency even when unselected.
@@ -48,15 +48,21 @@ if [[ "$phase" == all || "$phase" == prepare ]]; then
         echo 'HDMI RX must be disabled for OEC/OECT.' >&2
         exit 1
     fi
+    if grep -Eq '^CONFIG_PACKAGE_kmod-drm-rockchip=[ym]$' .config; then
+        echo 'Rockchip DRM must be disabled for OEC/OECT.' >&2
+        exit 1
+    fi
     grep -qx 'CONFIG_TARGET_KERNEL_PARTSIZE=64' .config
     grep -qx 'CONFIG_TARGET_ROOTFS_PARTSIZE=256' .config
     grep -qx "CONFIG_VERSION_CODE=\"$build_version\"" .config
+    python3 "$project/scripts/provenance.py" record
     if [[ "$phase" == prepare ]]; then exit 0; fi
 else
     build_dir=$(cd "$build_dir" && pwd)
     src="$build_dir/istoreos"
     cd "$src"
     [[ -s .config ]] || { echo 'Run the prepare phase first.' >&2; exit 1; }
+    python3 "$project/scripts/provenance.py" check
 fi
 
 if [[ "$phase" == all || "$phase" == download ]]; then
@@ -65,19 +71,8 @@ if [[ "$phase" == all || "$phase" == download ]]; then
 fi
 
 if [[ "$phase" == all || "$phase" == toolchain ]]; then
-    # Git checkout timestamps are new on every runner. Only refresh stamps
-    # after the workflow has restored an exact, configuration-matched cache.
-    if [[ "${OEC_TOOLCHAIN_CACHE_HIT:-false}" == true ]]; then
-        shopt -s nullglob
-        tool_stamps=(staging_dir/host/stamp/.tools_compile_*)
-        gcc_stamps=(staging_dir/toolchain-*/stamp/.gcc_final_installed)
-        chain_stamps=(staging_dir/toolchain-*/stamp/.toolchain_compile)
-        if [[ ${#tool_stamps[@]} -gt 0 && ${#gcc_stamps[@]} == 1 && ${#chain_stamps[@]} == 1 ]]; then
-            touch "${tool_stamps[@]}" "${gcc_stamps[@]}" "${chain_stamps[@]}"
-        fi
-        shopt -u nullglob
-    fi
     make -j"$jobs" prepare V=s || make -j1 prepare V=s
+    python3 "$project/scripts/provenance.py" check
     if [[ "$phase" == toolchain ]]; then exit 0; fi
 fi
 
@@ -92,17 +87,25 @@ image=${images[0]}
 # Use OpenWrt's own tool to validate metadata and our independent image parser.
 staging_dir/host/bin/fwtool -i "$out/metadata.json" "$image"
 python3 "$project/scripts/oec-image.py" verify "$image" --extract "$build_dir/verify"
+python3 "$project/scripts/firmware-space.py" "$build_dir/verify" "$image" | tee "$out/firmware-space.md"
 rootfs="$build_dir/verify/rootfs.squashfs"
 unsquashfs -cat "$rootfs" lib/upgrade/platform.sh > "$build_dir/embedded-platform.sh"
 cmp "$project/device/platform.sh" "$build_dir/embedded-platform.sh"
 unsquashfs -cat "$rootfs" lib/functions/istoreos-boot.sh > "$build_dir/embedded-boot.sh"
 grep -q 'OVERLAY_PART=7' "$build_dir/embedded-boot.sh"
 unsquashfs -cat "$rootfs" etc/openwrt_release > "$out/openwrt_release"
-build_version=$(sed -n 's/^CONFIG_VERSION_CODE="\([0-9]\{10\}\)"$/\1/p' .config)
-[[ -n "$build_version" ]]
-grep -Eq "^DISTRIB_DESCRIPTION='iStoreOS [^ ]+ $build_version'$" "$out/openwrt_release"
+unsquashfs -cat "$rootfs" etc/oect-source-revisions > "$build_dir/embedded-revisions"
+python3 "$project/scripts/provenance.py" verify
 unsquashfs -cat "$rootfs" lib/apk/db/installed > "$build_dir/installed"
-for pkg in quickstart luci-app-quickstart luci-app-store dockerd luci-app-oect-led; do grep -qx "P:$pkg" "$build_dir/installed"; done
+for pkg in quickstart luci-app-quickstart luci-app-store dockerd luci-app-oect-led nfs-kernel-server nfs-utils; do grep -qx "P:$pkg" "$build_dir/installed"; done
+unsquashfs -cat "$rootfs" etc/init.d/nfsd > "$build_dir/embedded-nfsd.sh"
+cmp feeds/packages/net/nfs-kernel-server/files/nfsd.v3.init "$build_dir/embedded-nfsd.sh"
+unsquashfs -cat "$rootfs" usr/sbin/nfsdcld > "$build_dir/embedded-nfsdcld"
+[[ -s "$build_dir/embedded-nfsdcld" ]]
+if grep -qx 'P:kmod-drm-rockchip' "$build_dir/installed"; then
+    echo 'Rockchip DRM must not be installed in the OEC/OECT firmware.' >&2
+    exit 1
+fi
 for file in usr/sbin/oect-led usr/sbin/oect-led-breathe usr/sbin/oect-led-disks etc/init.d/oect-led usr/share/luci/menu.d/luci-app-oect-led.json www/luci-static/resources/view/oect-led.js www/luci-static/resources/oect-led/status.js www/luci-static/resources/oect-led/status.css; do
     unsquashfs -cat "$rootfs" "$file" > "$build_dir/embedded-led"
     cmp "$project/package/luci-app-oect-led/files/$file" "$build_dir/embedded-led"
@@ -118,12 +121,7 @@ cp feeds.conf "$out/feeds.conf"
 for file in bin/targets/rockchip/armv8/*manifest bin/targets/rockchip/armv8/profiles.json bin/targets/rockchip/armv8/version.buildinfo; do
     [[ -f "$file" ]] && cp "$file" "$out/"
 done
-{
-    printf 'iStoreOS source: '; git rev-parse HEAD
-    for feed in feeds/*; do
-        if [[ -d "$feed/.git" ]]; then printf '%s ' "${feed##*/}"; git -C "$feed" rev-parse HEAD; fi
-    done
-} > "$out/source-revisions.txt"
+cp "$build_dir/source-revisions.txt" "$out/"
 # Retain matching kmods for this custom kernel ABI, when emitted by the build.
 mkdir -p "$out/kernel-packages"
 find bin/targets/rockchip/armv8/packages -type f -name 'kmod-*.apk' -exec cp {} "$out/kernel-packages/" \; 2>/dev/null || true

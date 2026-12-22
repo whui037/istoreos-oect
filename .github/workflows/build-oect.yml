@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       upstream_ref:
-        description: 'Official iStoreOS Git ref (empty: pinned baseline)'
+        description: '留空自动选择最新稳定分支，也可指定官方分支、标签或完整提交 SHA'
         type: string
         required: false
         default: ''
@@ -35,7 +35,7 @@ jobs:
           df -h
       - name: Validate project scripts
         run: |
-          bash -n scripts/prepare-source.sh scripts/build.sh
+          for script in scripts/*.sh; do bash -n "$script"; done
           sh -n device/platform.sh
           sh -n package/luci-app-oect-led/files/usr/sbin/oect-led
           sh -n package/luci-app-oect-led/files/etc/init.d/oect-led
@@ -50,9 +50,16 @@ jobs:
           if [[ -n "$DISPATCH_REF" ]]; then
             export OEC_UPSTREAM_REF="$DISPATCH_REF"
           fi
-          ./scripts/build.sh prepare
-          echo "revision=$(git -C .build/istoreos rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "host=$(printf '%s\n' "$ImageOS" "$ImageVersion" "$GITHUB_WORKSPACE" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          bash scripts/ci-phase.sh prepare
+          # Ignore only the hourly firmware label. Keep the actual .config intact.
+          sed '/^CONFIG_VERSION_CODE="[0-9]\{10\}"$/d' .build/istoreos/.config > "$RUNNER_TEMP/toolchain.config"
+          {
+            printf '%s\n' "$ImageOS" "$ImageVersion" "$GITHUB_WORKSPACE" "$RUNNER_ARCH"
+            sha256sum .build/source-revisions.txt config/feeds.conf patches/*.patch scripts/prepare-source.sh
+            sha256sum < "$RUNNER_TEMP/toolchain.config"
+          } > "$RUNNER_TEMP/cache-inputs"
+          digest=$(sha256sum "$RUNNER_TEMP/cache-inputs" | cut -d' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Restore source download cache
         uses: actions/cache/restore@v5
         with:
@@ -60,7 +67,7 @@ jobs:
           key: oect-dl-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: oect-dl-v1-${{ runner.os }}-${{ runner.arch }}-
       - name: Download source packages
-        run: ./scripts/build.sh download
+        run: bash scripts/ci-phase.sh download
       - name: Save source download cache
         uses: actions/cache/save@v5
         with:
@@ -73,17 +80,15 @@ jobs:
           path: |
             .build/istoreos/staging_dir/host
             .build/istoreos/staging_dir/toolchain-*
-          key: oect-toolchain-v1-${{ steps.source.outputs.host }}-${{ steps.source.outputs.revision }}-${{ hashFiles('.build/istoreos/.config') }}
+          key: oect-toolchain-v3-${{ steps.source.outputs.digest }}
       - name: Restore compiler object cache
         uses: actions/cache/restore@v5
         with:
           path: .build/istoreos/.ccache
-          key: oect-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: oect-ccache-v1-${{ runner.os }}-${{ runner.arch }}-
+          key: oect-ccache-v2-${{ steps.source.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: oect-ccache-v2-${{ steps.source.outputs.digest }}-
       - name: Prepare host tools and cross compiler
-        env:
-          OEC_TOOLCHAIN_CACHE_HIT: ${{ steps.toolchain.outputs.cache-hit }}
-        run: ./scripts/build.sh toolchain
+        run: bash scripts/ci-phase.sh toolchain
       - name: Save validated toolchain and host tools cache
         if: steps.toolchain.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
@@ -93,7 +98,12 @@ jobs:
             .build/istoreos/staging_dir/toolchain-*
           key: ${{ steps.toolchain.outputs.cache-primary-key }}
       - name: Compile official iStoreOS with OECT adaptation
-        run: ./scripts/build.sh firmware
+        run: bash scripts/ci-phase.sh firmware
+      - name: Summarize build phases and partition usage
+        if: ${{ !cancelled() }}
+        env:
+          TOOLCHAIN_HIT: ${{ steps.toolchain.outcome == 'success' && (steps.toolchain.outputs.cache-hit || 'false') || 'unknown' }}
+        run: bash scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"
       - name: Report compiler object cache statistics
         id: ccache
         if: ${{ !cancelled() }}
@@ -103,11 +113,11 @@ jobs:
             CCACHE_DIR="$OEC_BUILD_DIR/istoreos/.ccache" ccache --show-stats
           fi
       - name: Save compiler object cache
-        if: ${{ !cancelled() && steps.ccache.outputs.present == 'true' }}
+        if: ${{ success() && steps.ccache.outputs.present == 'true' }}
         uses: actions/cache/save@v5
         with:
           path: .build/istoreos/.ccache
-          key: oect-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: oect-ccache-v2-${{ steps.source.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload validated candidate firmware and build provenance
         uses: actions/upload-artifact@v7
         with:
@@ -123,6 +133,7 @@ jobs:
           name: oect-build-logs-${{ github.run_number }}
           path: |
             .build/istoreos/logs/
+            .build/source-revisions.txt
             .build/istoreos/.config
           if-no-files-found: ignore
           retention-days: 7

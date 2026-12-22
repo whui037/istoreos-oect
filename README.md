@@ -1,21 +1,20 @@
 # iStoreOS for OECT
 
-基于 [`istoreos/istoreos` 官方 25.12 分支](https://github.com/istoreos/istoreos/tree/istoreos-25.12) 构建网心云 OEC / OEC-Turbo（RK3566，设备标识 `onething,oec`）的专用固件。目标是保持原有 eMMC 分区和配置，并将后台升级修复直接编译进只读系统分区。
-
-**当前状态：开发候选版本。** 原作者 25.12.5 → 25.12.6 的保留配置升级已在实机成功验证；本项目重新编译的新固件尚未完成首次实机启动验证。构建产物为同一个 `sysupgrade.img.gz` 镜像，包含原作者固件的完整引导区域、U-Boot 和环境，供 OEC/OECT 线刷及现有 iStoreOS 系统的保留配置升级使用。线刷应沿用原作者固件适用的刷机方式，解压为 IMG 后使用对应刷机工具，线刷会重置原有配置。首次线刷和实际启动仍需实机验证。第一轮保留配置迁移前确认当前设备已经安装已验证的 OEC 升级补丁，并先执行 `sysupgrade -T`。
+默认使用 [iStoreOS 官方仓库](https://github.com/istoreos/istoreos) 最新稳定分支的最新提交，构建网心云 OEC / OEC-Turbo（RK3566，设备标识 `onething,oec`）的专用固件。目标是保持原有 eMMC 分区和配置，并将后台升级修复直接编译进只读系统分区。
 
 ## GitHub Actions
 
 工作流位于 `.github/workflows/build-oect.yml`。
 
-- 推送到 `main` 并更改设备适配、配置或构建脚本时自动编译。
-- `Actions → Build OECT iStoreOS → Run workflow` 可手动启动，留空 `upstream_ref` 使用初始固定版本。也可传入官方分支或提交 SHA。
-- 周一 UTC 03:15 自动同步测试官方 `istoreos-25.12` 分支。若核心平台脚本或适配补丁上下文变更，构建会停止，等待重新审核。
+- 在 `Actions → Build OECT iStoreOS → Run workflow` 手动启动构建。每次启动时自动选版，推送代码和上游发布均不会触发构建，也未设置定时任务。
+- 留空 `upstream_ref` 时，按版本从高到低检查名称严格匹配 `istoreos-YY.MM` 的官方分支。项目以源码 `include/version.mk` 中的默认版本号为判断依据，选择首个版本为同系列 `YY.MM.N` 的分支，锁定查询时的最新提交。开发分支、RC 和快照版不参与自动构建。分支最新提交可能包含正式发布后合入的改动。
+- 需要指定版本时，填写官方分支名（如 `istoreos-25.12`）、标签或完整提交 SHA（如原固定基线 `d981564d7e2fd77612a948f983dc4815c374f888`）。手动指定时跳过自动筛选。若自动选版失败或 OECT 适配检查未通过，构建停止，不会改用旧基线。
 - 绿色构建完成后，在该次 Actions 运行页面下载 `oect-istoreos-<run_number>` artifact，内含固件、SHA-256、设备元数据、构建配置及源码版本记录。若生成了内核模块 APK，也一同归档。
 - 工作流不会触碰或连接任何真实路由器，也不会发布 GitHub Release。首次构建可能需要数小时。
-- Actions 缓存下载的源码包、主机工具与交叉编译工具链，并保留最多 2 GiB 的 ccache 编译对象。工具链仅在上游提交、实际构建配置及 Runner 环境完全匹配时复用；源码包与 ccache 可在版本间增量复用。下载和工具链完成后立即保存缓存，即使后续固件编译失败也可用于下次构建。
+- 工具链和最多 2 GiB 的 ccache 编译对象按上游版本记录、全部 Feed 提交、补丁、Feed 配置、源码准备脚本、Runner 镜像、工作目录和构建配置隔离。配置摘要只忽略按小时生成的 `CONFIG_VERSION_CODE`。下载缓存仍可跨版本复用。缓存恢复后由 Make 判断哪些依赖需要重建，构建脚本不再刷新编译时间戳。
+- Actions 运行摘要显示工具链缓存命中情况，以及 prepare、download、toolchain、firmware 四个阶段的耗时和退出码。合计不含 Runner 初始化、缓存传输和产物上传。固件产物中的 `firmware-space.md` 记录升级包大小、p5 FAT16 和 p6 SquashFS 的占用及余量。
 
-初次构建固定官方提交 `d981564d7e2fd77612a948f983dc4815c374f888`（2026-12-03，25.12.6）。Feed 使用官方 Rockchip 配置并记录每次实际提交，因上游 feed 可更新，重复构建同一官方源码提交不保证产生完全相同的字节。
+Actions 摘要记录选版方式、上游引用、源码版本和实际提交 SHA。构建准备阶段将上游及所有 Feed 的完整提交写入 `source-revisions.txt`，同时内置到固件的 `/etc/oect-source-revisions`。导出前重新读取 Git 提交并比对镜像内的记录，再核对固件元数据和 `/etc/openwrt_release` 中的版本、修订号和构建时间。校验失败会阻止固件上传。Feed 可能更新，同一上游提交的多次构建仍可能产生不同的固件。
 
 ## 项目结构
 
@@ -61,7 +60,7 @@
 ./scripts/build.sh
 ```
 
-可用 `OEC_UPSTREAM_REF` 指定官方源码提交，`OEC_BUILD_DIR` 指定新的构建目录，`OEC_JOBS` 控制并行度。构建结果输出在 `.build/artifacts/`；重复构建使用新的构建目录。
+本地与 Actions 使用相同的自动选版规则。可用 `OEC_UPSTREAM_REF` 指定官方分支、标签或完整提交 SHA，例如 `OEC_UPSTREAM_REF=istoreos-25.12 ./scripts/build.sh`。用 `OEC_BUILD_DIR` 指定新的构建目录，`OEC_JOBS` 控制并行度。构建结果默认输出在 `.build/artifacts/`，重复构建使用新的构建目录。
 
 ## 来源
 

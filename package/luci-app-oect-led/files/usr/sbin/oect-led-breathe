@@ -11,29 +11,54 @@ for _, channel in ipairs(colors[arg[1]] or colors.green) do
 	active[#active + 1] = assert(nixio.open("/sys/class/leds/" .. channel .. "-led/brightness", "w"))
 end
 
+local last_value
 local function output(value)
+	if value == last_value then return end
 	for _, fd in ipairs(active) do
 		assert(fd:seek(0, "set"))
 		assert(fd:write(value))
 	end
+	last_value = value
 end
 
-local function sleep_ns(ns)
-	if ns > 0 then nixio.nanosleep(0, ns) end
+local function now_us()
+	local seconds, microseconds = nixio.gettimeofday()
+	return seconds * 1000000 + microseconds
 end
 
--- GPIO LEDs expose only 0/1. Repeat the four-second breath continuously at 125 Hz.
-local period = 8000000
-local frames = 500
+-- GPIO LEDs expose only 0/1. Repeat the four-second breath continuously at 250 Hz.
+local period = 4000
+local frames = 1000
 local min_duty = 0.04
+local pulses = {}
+for frame = 0, frames - 1 do
+	local level = (1 - math.cos(2 * math.pi * frame / frames)) / 2
+	pulses[frame] = math.floor(period * (min_duty + (1 - min_duty) * level ^ 2))
+end
+
+local function sleep_until(deadline)
+	local remaining = deadline - now_us()
+	-- A large backward wall-clock adjustment must not stall PWM.
+	if remaining > 0 and remaining <= period then
+		nixio.nanosleep(0, remaining * 1000)
+	end
+end
+
+local frame_start = now_us()
 while true do
 	for frame = 0, frames - 1 do
-		local level = (1 - math.cos(2 * math.pi * frame / frames)) / 2
-		-- Keep the LED dimly lit at the bottom of each breath.
-		local on = math.floor(period * (min_duty + (1 - min_duty) * level ^ 2))
+		local now = now_us()
+		if now >= frame_start + period or now < frame_start - period then
+			frame_start = now
+		end
+		local frame_end = frame_start + period
+		local on = pulses[frame]
 		output("1\n")
-		sleep_ns(on)
-		output("0\n")
-		sleep_ns(period - on)
+		if on < period then
+			sleep_until(math.min(now + on, frame_end))
+			output("0\n")
+		end
+		sleep_until(frame_end)
+		frame_start = frame_end
 	end
 end
